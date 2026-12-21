@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ExternalLink, MessageCircle } from 'lucide-react';
-import { TremDeNoLogo } from '@/components/brand/trem-de-no-logo';
+import { TremDeNoLogo } from '@/components/brand/TremDeNoLogo';
 import { buildWhatsappUrl } from '@/lib/whatsapp';
 
 export function StoreFooter() {
@@ -12,7 +12,7 @@ export function StoreFooter() {
     <footer className="mt-16 bg-brand-terracota text-surface-white">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-3 lg:px-8">
         <div className="space-y-3">
-          <TremDeNoLogo variant="vertical" />
+          <TremDeNoLogo variant="vertical" size={168} />
           <p className="max-w-xs text-sm leading-relaxed text-surface-white">
             gostinho de praia em Minas, jeitinho mineiro na Bahia. peças feitas
             à mão, nó por nó.
@@ -87,7 +87,12 @@ export function StoreFooter() {
 
       <div className="border-t border-surface-white/25">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs lowercase text-surface-white sm:flex-row sm:px-6 lg:px-8">
-          <span>trem de nó · feito à mão</span>
+          <span>trem de nó · feito à mão com a <Link
+            href="https://grupocazua.com.br/"
+            className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface-white"
+          >
+            Cazuá
+          </Link></span>
           <Link
             href="/admin"
             className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface-white"

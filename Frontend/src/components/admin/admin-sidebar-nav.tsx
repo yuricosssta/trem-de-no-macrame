@@ -13,7 +13,7 @@ import {
   ShoppingCart,
   Wallet,
 } from 'lucide-react';
-import { TremDeNoLogo } from '@/components/brand/trem-de-no-logo';
+import { TremDeNoLogo } from '@/components/brand/TremDeNoLogo';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -141,10 +141,11 @@ export function AdminSidebarNav() {
             </SheetContent>
           </Sheet>
           <Link
-            href="/"
+            href="/admin"
+            aria-label="trem de nó — visão geral do painel"
             className="inline-flex min-h-11 items-center rounded-media focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <TremDeNoLogo variant="horizontal" />
+            <TremDeNoLogo variant="horizontal" aria-hidden="true" />
           </Link>
         </div>
         <span className="text-xs font-medium lowercase text-brand-cafe-muted">
@@ -155,10 +156,11 @@ export function AdminSidebarNav() {
       <aside className="hidden border-r border-border-subtle bg-surface-white p-5 lg:flex lg:flex-col">
         <div className="mb-6 space-y-3">
           <Link
-            href="/"
+            href="/admin"
+            aria-label="trem de nó — visão geral do painel"
             className="inline-flex min-h-11 items-center rounded-media focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <TremDeNoLogo variant="horizontal" />
+            <TremDeNoLogo variant="horizontal" aria-hidden="true" />
           </Link>
           <p className="text-xs font-medium lowercase text-brand-cafe-muted">
             painel interno · gestão da loja

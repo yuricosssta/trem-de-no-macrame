@@ -10,7 +10,7 @@ import {
   ShoppingBag,
   Trash2,
 } from 'lucide-react';
-import { TremDeNoLogo } from '@/components/brand/trem-de-no-logo';
+import { TremDeNoLogo } from '@/components/brand/TremDeNoLogo';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -433,7 +433,13 @@ export function BagDrawer() {
               >
                 {submitting ? (
                   <>
-                    <TremDeNoLogo variant="symbol" loader className="h-5 w-4" />
+                    <TremDeNoLogo
+                      variant="symbol"
+                      tone="on-terracota"
+                      loader
+                      className="h-5 w-auto"
+                      aria-hidden="true"
+                    />
                     preparando pedido...
                   </>
                 ) : (

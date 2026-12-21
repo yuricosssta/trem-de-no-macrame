@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, ShoppingBag, User } from 'lucide-react';
-import { TremDeNoLogo } from '@/components/brand/trem-de-no-logo';
+import { TremDeNoLogo } from '@/components/brand/TremDeNoLogo';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -105,7 +105,7 @@ export function StoreHeader() {
             className="inline-flex min-h-11 items-center rounded-media px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="trem de nó — página inicial"
           >
-            <TremDeNoLogo variant="horizontal" />
+            <TremDeNoLogo variant="horizontal" aria-hidden="true" />
           </Link>
         </div>
 

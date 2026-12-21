@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
 import { ArrowRight, MapPin, Sparkles } from 'lucide-react';
-import { TremDeNoLogo } from '@/components/brand/trem-de-no-logo';
+import { TremDeNoLogo } from '@/components/brand/TremDeNoLogo';
 import { ArtisanNote } from '@/components/store/artisan-note';
 import { FeaturedShowcase } from '@/components/store/featured-showcase';
 import { Badge } from '@/components/ui/badge';

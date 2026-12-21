@@ -7,6 +7,7 @@ import {
 } from 'next/font/google';
 import { AppProviders } from '@/components/providers/app-providers';
 import './globals.css';
+import { SpeedInsights } from "@vercel/speed-insights/next"
 
 const quicksand = Quicksand({
   subsets: ['latin'],
@@ -48,6 +49,7 @@ export default function RootLayout({
       lang="pt-BR"
       className={`${quicksand.variable} ${plusJakartaSans.variable} ${dmSans.variable} ${architectsDaughter.variable}`}
     >
+      <SpeedInsights />
       <body className="min-h-screen bg-background text-foreground font-sans antialiased">
         <AppProviders>{children}</AppProviders>
       </body>

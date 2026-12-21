@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { TremDeNoLogo } from '@/components/brand/trem-de-no-logo';
+import { TremDeNoLogo } from '@/components/brand/TremDeNoLogo';
 import { Button } from '@/components/ui/button';
 
 const FOUNDERS = [
@@ -27,7 +27,7 @@ export default function SobrePage() {
   return (
     <div className="mx-auto max-w-5xl space-y-12 px-4 py-12 sm:px-6 lg:px-8">
       <section className="flex flex-col items-center gap-6 rounded-card bg-brand-terracota px-6 py-12 text-center text-surface-white sm:px-12">
-        <TremDeNoLogo variant="vertical" animatedIntro />
+        <TremDeNoLogo variant="vertical" size={210} animatedIntro />
         <div className="max-w-2xl space-y-3">
           <h1 className="font-display text-3xl font-light lowercase sm:text-4xl">
             gostinho de praia em Minas, jeitinho mineiro na Bahia.
