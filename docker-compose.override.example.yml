@@ -1,0 +1,31 @@
+services:
+  backend:
+    build:
+      target: development
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    command: pnpm run start:dev
+
+  frontend:
+    build:
+      target: development
+    volumes:
+      - ./Frontend:/app
+      - /app/node_modules
+    command: pnpm run dev
+
+  mongodb:
+    image: mongo:7
+    container_name: tremdeno-mongodb
+    profiles:
+      - local-db
+    ports:
+      - "27017:27017"
+    volumes:
+      - tremdeno_mongo_data:/data/db
+    networks:
+      - app-network
+
+volumes:
+  tremdeno_mongo_data:

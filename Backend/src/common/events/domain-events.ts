@@ -1,0 +1,44 @@
+export const DOMAIN_EVENTS = {
+  ORDER_CREATED: 'order.created',
+  ORDER_PAID: 'order.paid',
+  ORDER_CANCELLED: 'order.cancelled',
+  STOCK_DEDUCTED: 'stock.deducted',
+  FINANCE_ENTRY_RECORDED: 'finance.entry.recorded',
+} as const;
+
+export type DomainEventName = (typeof DOMAIN_EVENTS)[keyof typeof DOMAIN_EVENTS];
+
+export interface IOrderEventItem {
+  productId: string;
+  variantSku: string;
+  quantity: number;
+  unitPrice: number;
+  unitCost: number;
+}
+
+export interface IOrderPaidEvent {
+  orderId: string;
+  channel: 'storefront' | 'manual_admin';
+  paymentMethod: 'pix_manual' | 'future_gateway';
+  totalAmount: number;
+  items: IOrderEventItem[];
+  paidAt: string;
+}
+
+export interface IStockDeductedEvent {
+  orderId: string;
+  deductedItems: Array<{
+    productId: string;
+    variantSku: string;
+    quantity: number;
+  }>;
+  occurredAt: string;
+}
+
+export interface IFinanceEntryRecordedEvent {
+  orderId: string;
+  grossRevenue: number;
+  estimatedCost: number;
+  netMargin: number;
+  recordedAt: string;
+}
