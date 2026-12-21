@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Cores da Marca (fonte de verdade WCAG: Docs/identidade_visual_e_design_system_trem_de_n.md) */
+  --color-brand-terracota: #A85434;
+  --color-brand-terracota-hover: #8E4428;
+  --color-brand-areia: #EFE6D5;
+  --color-brand-oliva: #A9A46B;
+  /* Token complementar da imagem base (Docs/TREM DE NO-BASE VISUAL.jpeg) */
+  --color-brand-folha: #ADAA73;
+  --color-brand-cafe: #523626;
+  --color-brand-cafe-muted: #7A5C4B;
+
+  /* Superfícies & Bordas */
+  --color-surface-card: #FAF7F2;
+  --color-surface-white: #FFFFFF;
+  --color-border-subtle: #DFD4C0;
+
+  /* Swatches de Produto (Cores dos Barbantes) */
+  --color-swatch-cru: #EAE3D2;
+  --color-swatch-bege: #D6C3A5;
+  --color-swatch-camel: #B58D63;
+  --color-swatch-terracota: #A85434;
+  --color-swatch-salvia: #8FA093;
+  --color-swatch-pinho: #3E4D42;
+
+  /* Tokens Semânticos (Shadcn UI / Tailwind v4) — tema único solar/terroso */
+  --color-background: #EFE6D5;
+  --color-foreground: #523626;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #523626;
+  --color-popover: #FFFFFF;
+  --color-popover-foreground: #523626;
+  --color-primary: #A85434;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #A9A46B;
+  --color-secondary-foreground: #523626;
+  --color-muted: #FAF7F2;
+  --color-muted-foreground: #7A5C4B;
+  --color-accent: #ADAA73;
+  --color-accent-foreground: #523626;
+  --color-destructive: #8E4428;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #DFD4C0;
+  --color-input: #DFD4C0;
+  --color-ring: #A85434;
+
+  /* Tipografia */
+  --font-display: var(--font-quicksand), "Quicksand", sans-serif;
+  --font-editorial: var(--font-plus-jakarta), "Plus Jakarta Sans", sans-serif;
+  --font-sans: var(--font-dm-sans), "DM Sans", sans-serif;
+  --font-handwriting: var(--font-architects-daughter), "Architects Daughter", cursive;
+
+  /* Raios de Borda */
+  --radius-card: 1.25rem;
+  --radius-media: 1rem;
+  --radius-pill: 9999px;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: var(--color-brand-terracota);
+    color: var(--color-surface-white);
+  }
+}
+
+@keyframes leaf-swing {
+  0% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-8deg);
+  }
+  65% {
+    transform: rotate(5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes leaf-loader {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes logo-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.leaf-pendulum-group {
+  transform-box: fill-box;
+  transform-origin: top center;
+}
+
+.brand-logo-hover:hover .leaf-pendulum-group {
+  animation: leaf-swing 600ms ease-out;
+}
+
+.leaf-loader-motion {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: leaf-loader 1.4s ease-in-out infinite;
+}
+
+.about-logo-step-1 {
+  animation: logo-fade-up 500ms ease-out both;
+}
+
+.about-logo-step-2 {
+  animation: logo-fade-up 500ms ease-out 150ms both;
+}
+
+.about-logo-step-3 {
+  animation: logo-fade-up 500ms ease-out 300ms both;
+}
+
+.about-logo-step-4 {
+  animation: logo-fade-up 600ms ease-out 450ms both;
+}
+
+@keyframes sheet-slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes sheet-slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.sheet-slide-right {
+  animation: sheet-slide-in-right 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sheet-slide-left {
+  animation: sheet-slide-in-left 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .brand-logo-hover:hover .leaf-pendulum-group,
+  .leaf-loader-motion,
+  .about-logo-step-1,
+  .about-logo-step-2,
+  .about-logo-step-3,
+  .about-logo-step-4,
+  .sheet-slide-right,
+  .sheet-slide-left {
+    animation: none;
+  }
+}
