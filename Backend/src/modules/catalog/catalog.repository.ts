@@ -372,6 +372,22 @@ export class CatalogMongoRepository
 
   async softDeleteProduct(id: string): Promise<IAdminCatalogProduct> {
     this.assertConnected();
+    const objectId = toObjectId(id);
+    const entity = await this.model.findById(objectId).exec();
+    if (!entity) {
+      throw new NotFoundException(
+        `Produto não encontrado para o ID "${objectId.toHexString()}".`,
+      );
+    }
+    const totalReserved = (entity.variants ?? []).reduce(
+      (acc, variant) => Precision.add(acc, variant.reservedStock ?? 0),
+      0,
+    );
+    if (totalReserved > 0) {
+      throw new ConflictException(
+        `Não é possível inativar o produto enquanto houver ${totalReserved} unidade(s) reservada(s) em pedidos.`,
+      );
+    }
     const updated = await this.softDelete(id, { requireZeroStock: true });
     return toAdminProduct(updated);
   }

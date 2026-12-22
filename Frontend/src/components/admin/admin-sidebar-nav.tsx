@@ -55,10 +55,10 @@ const ADMIN_ITEMS: AdminNavItem[] = [
     permission: 'catalog:read',
   },
   {
-    href: '/admin#estoque',
+    href: '/admin/estoque',
     label: 'estoque',
     icon: Boxes,
-    exact: false,
+    exact: true,
     permission: 'inventory:read',
   },
   {

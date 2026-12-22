@@ -52,7 +52,7 @@ export class AppModule {
         CatalogModule.register(hasDatabase),
         AuthModule.register(hasDatabase),
         OrdersModule,
-        InventoryModule,
+        InventoryModule.register(hasDatabase),
         FinanceModule,
       ],
     };

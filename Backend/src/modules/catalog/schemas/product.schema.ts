@@ -62,6 +62,9 @@ class ProductVariantSubdocument {
   @Prop({ required: true, default: 0 })
   currentStock!: number;
 
+  @Prop({ required: true, default: 0 })
+  reservedStock!: number;
+
   @Prop({ required: true, default: true })
   isAvailable!: boolean;
 }

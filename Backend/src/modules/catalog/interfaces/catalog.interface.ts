@@ -120,6 +120,7 @@ export interface ICreateProductVariantRecord {
   price: number;
   unitCost: number;
   currentStock: number;
+  reservedStock?: number;
   isAvailable: boolean;
 }
 

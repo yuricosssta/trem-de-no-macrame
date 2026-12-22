@@ -19,6 +19,10 @@ import type {
   FeaturedCatalogResponse,
   HealthCheckResponse,
 } from '@/features/catalog/types/catalog.types';
+import type {
+  InventoryOverviewResponse,
+  StockMovement,
+} from '@/features/inventory/types/inventory.types';
 
 const REQUEST_TIMEOUT_MS = 5000;
 
@@ -272,6 +276,28 @@ export async function fetchAdminCatalogTaxonomyServer(): Promise<AdminTaxonomyRe
       '/api/v1/admin/catalog/taxonomy',
       { method: 'GET' },
     );
+  return result.data;
+}
+
+export async function fetchAdminInventoryOverviewServer(
+  threshold = 2,
+): Promise<InventoryOverviewResponse> {
+  const result =
+    await executeAuthenticatedBackendRequest<InventoryOverviewResponse>(
+      `/api/v1/admin/inventory/overview?threshold=${encodeURIComponent(String(threshold))}`,
+      { method: 'GET' },
+    );
+  return result.data;
+}
+
+export async function fetchAdminInventoryMovementsServer(
+  limit = 80,
+): Promise<{ items: StockMovement[] }> {
+  const result = await executeAuthenticatedBackendRequest<{
+    items: StockMovement[];
+  }>(`/api/v1/admin/inventory/movements?limit=${encodeURIComponent(String(limit))}`, {
+    method: 'GET',
+  });
   return result.data;
 }
 

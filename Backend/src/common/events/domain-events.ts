@@ -26,6 +26,17 @@ export interface IOrderPaidEvent {
   paidAt: string;
 }
 
+export interface IOrderCancelledEvent {
+  orderId: string;
+  reason: string;
+  items: Array<{
+    productId: string;
+    variantSku: string;
+    quantity: number;
+  }>;
+  cancelledAt: string;
+}
+
 export interface IStockDeductedEvent {
   orderId: string;
   deductedItems: Array<{

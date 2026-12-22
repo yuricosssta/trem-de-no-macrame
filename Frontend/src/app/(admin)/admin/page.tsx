@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
-import { AlertCircle, FolderKanban, Users } from 'lucide-react';
+import { AlertCircle, Boxes, FolderKanban, Users } from 'lucide-react';
 import { AdminHealthPanel } from '@/components/admin/admin-health-panel';
 import { Button } from '@/components/ui/button';
 import {
@@ -98,7 +98,15 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
             <Button asChild variant="outline">
               <Link href="/admin/produtos">
                 <FolderKanban className="h-4 w-4" aria-hidden="true" />
-                gerenciar catálogo
+                catálogo
+              </Link>
+            </Button>
+          )}
+          {hasPermission(user, 'inventory:read') && (
+            <Button asChild variant="outline">
+              <Link href="/admin/estoque">
+                <Boxes className="h-4 w-4" aria-hidden="true" />
+                estoque
               </Link>
             </Button>
           )}
@@ -106,7 +114,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
             <Button asChild>
               <Link href="/admin/usuarios">
                 <Users className="h-4 w-4" aria-hidden="true" />
-                gerenciar usuários internos
+                usuários internos
               </Link>
             </Button>
           )}
