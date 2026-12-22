@@ -1,18 +1,29 @@
 import { queryOptions } from '@tanstack/react-query';
 import type {
+  AdminCatalogProduct,
+  AdminTaxonomyResponse,
+  CatalogProduct,
   FeaturedCatalogResponse,
   HealthCheckResponse,
 } from '@/features/catalog/types/catalog.types';
 
-async function fetchFeaturedFromBff(): Promise<FeaturedCatalogResponse> {
-  const response = await fetch('/api/catalog/featured', {
+async function fetchJsonBff<T>(url: string, fallbackError: string): Promise<T> {
+  const response = await fetch(url, {
     method: 'GET',
+    cache: 'no-store',
     headers: { Accept: 'application/json' },
   });
   if (!response.ok) {
-    throw new Error('Não foi possível carregar o catálogo em destaque.');
+    let message = fallbackError;
+    try {
+      const data = (await response.json()) as { message?: string };
+      if (data.message) message = data.message;
+    } catch {
+      // mantém mensagem padrão
+    }
+    throw new Error(message);
   }
-  return (await response.json()) as FeaturedCatalogResponse;
+  return (await response.json()) as T;
 }
 
 /**
@@ -28,20 +39,68 @@ export function featuredCatalogQueryOptions(
       if (typeof window === 'undefined' && serverFetcher) {
         return serverFetcher();
       }
-      return fetchFeaturedFromBff();
+      return fetchJsonBff<FeaturedCatalogResponse>(
+        '/api/catalog/featured',
+        'Não foi possível carregar o catálogo em destaque.',
+      );
     },
   });
 }
 
-async function fetchHealthFromBff(): Promise<HealthCheckResponse> {
-  const response = await fetch('/api/health', {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
+export function productDetailQueryOptions(
+  slug: string,
+  serverFetcher?: () => Promise<CatalogProduct>,
+) {
+  return queryOptions({
+    queryKey: ['catalog', 'product', slug] as const,
+    queryFn: async () => {
+      if (typeof window === 'undefined' && serverFetcher) {
+        return serverFetcher();
+      }
+      return fetchJsonBff<CatalogProduct>(
+        `/api/catalog/products/${encodeURIComponent(slug)}`,
+        'Não foi possível carregar os detalhes desta peça.',
+      );
+    },
   });
-  if (!response.ok) {
-    throw new Error('Não foi possível verificar o status da API.');
-  }
-  return (await response.json()) as HealthCheckResponse;
+}
+
+export function adminCatalogProductsQueryOptions(
+  serverFetcher?: () => Promise<{ items: AdminCatalogProduct[] }>,
+) {
+  return queryOptions({
+    queryKey: ['admin', 'catalog', 'products'] as const,
+    queryFn: async () => {
+      if (typeof window === 'undefined' && serverFetcher) {
+        return serverFetcher();
+      }
+      return fetchJsonBff<{ items: AdminCatalogProduct[] }>(
+        '/api/admin/catalog/products',
+        'Não foi possível carregar os produtos do painel.',
+      );
+    },
+    staleTime: 30 * 1000,
+    retry: false,
+  });
+}
+
+export function adminCatalogTaxonomyQueryOptions(
+  serverFetcher?: () => Promise<AdminTaxonomyResponse>,
+) {
+  return queryOptions({
+    queryKey: ['admin', 'catalog', 'taxonomy'] as const,
+    queryFn: async () => {
+      if (typeof window === 'undefined' && serverFetcher) {
+        return serverFetcher();
+      }
+      return fetchJsonBff<AdminTaxonomyResponse>(
+        '/api/admin/catalog/taxonomy',
+        'Não foi possível carregar categorias e coleções.',
+      );
+    },
+    staleTime: 30 * 1000,
+    retry: false,
+  });
 }
 
 export function systemHealthQueryOptions(
@@ -53,7 +112,10 @@ export function systemHealthQueryOptions(
       if (typeof window === 'undefined' && serverFetcher) {
         return serverFetcher();
       }
-      return fetchHealthFromBff();
+      return fetchJsonBff<HealthCheckResponse>(
+        '/api/health',
+        'Não foi possível verificar o status da API.',
+      );
     },
   });
 }

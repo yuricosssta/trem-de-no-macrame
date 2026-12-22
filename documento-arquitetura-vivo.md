@@ -132,12 +132,13 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 
 ## 5. Modelagem de Domínio Planejada
 
-- **Categories & Collections (`isActive`):** taxonomia por uso/ambiente (`decoração`, `mesa posta`, `bolsas`) e coleções editoriais (ex.: `primeiros nós`).
+- **Categories & Collections (`categories`, `collections` — `isActive`):** taxonomia dinâmica no MongoDB com seed automático (`decoração`, `mesa posta`, `bolsas` e coleção `primeiros nós`). CRUD completo em `/admin/produtos` com soft delete bloqueado quando há produtos ativos vinculados.
 - **Products (`ProductSchema`):** suporta os 3 cenários oficiais do catálogo:
-  - `unique` — peça única (`currentStock = 1`), selo `peça única`, esgota automaticamente após reserva/venda.
+  - `unique` — peça única (`currentStock <= 1`), selo `peça única`, esgota automaticamente após reserva/venda.
   - `simple_color` — variação simples de cor com preço único (ex.: *cachepô cascata*).
   - `composite_matrix` — matriz cor × tamanho de kit com preço escalonado e disponibilidade assimétrica (ex.: *porta-guardanapo folhagem*).
-  - Inclui ficha técnica (`dimensions`, `materials`, `composition`) e `artisanNotes` dinâmicas.
+  - Inclui `images` (upload via Cloudflare R2 com fallback `NoopStorageProvider` e ilustração SVG na vitrine), `unitCost` privado por variante (exposto apenas em `/api/v1/admin/catalog/*`), ficha técnica (`dimensions`, `materials`, `composition`) e `artisanNotes` dinâmicas.
+  - Inativação via soft delete (`isActive: false`), bloqueada com `409 ConflictException` enquanto `currentStock !== 0`.
 - **Users & RBAC (`IAuthUser`, `IUserRecord`):** papéis `ADMIN`, `CATALOG`, `SALES`, `FINANCE` e `CUSTOMER` (implementado em `src/modules/auth/`). Autenticação via Google OAuth (PKCE) e e-mail/senha apenas para clientes, com cookies `HttpOnly` gerenciados pelo BFF.
 - **Orders (`IOrder`):** `status` (`awaiting_payment`, `paid`, `preparing`, `ready_for_pickup`, `shipped`, `delivered`, `cancelled`), `channel` (`storefront`, `manual_admin`), `fulfillmentMethod` (`pickup_lafaiete`, `pickup_congonhas`, `shipping`), `paymentMethod` (`pix_manual`, `future_gateway`).
 - **StockMovements (próxima fase):** trilha imutável de entradas, reservas, liberações e baixas usando `Precision`.
@@ -156,9 +157,9 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 - Alias `@/*` → `./src/*`
 
 ### Route Groups
-- `src/app/(store)/` — vitrine pública (`/`), página institucional (`/sobre`), autenticação (`/entrar`, `/esqueci-senha`, `/redefinir-senha`) e área do cliente (`/conta`, `/conta/dados`).
-- `src/app/(admin)/` — painel administrativo (`/admin`, `/admin/usuarios`) protegido por RBAC para gestão de catálogo, estoque, vendas manuais, financeiro e usuários internos.
-- `src/app/api/` — camada BFF (`health`, `catalog/featured`, `auth/*`, `users/me/*`, `admin/users/*`, `cep/[cep]`).
+- `src/app/(store)/` — vitrine pública (`/`), detalhes de peça (`/produto/[slug]`), página institucional (`/sobre`), autenticação (`/entrar`, `/esqueci-senha`, `/redefinir-senha`) e área do cliente (`/conta`, `/conta/dados`).
+- `src/app/(admin)/` — painel administrativo (`/admin`, `/admin/produtos`, `/admin/usuarios`) protegido por RBAC para gestão de catálogo, estoque, vendas manuais, financeiro e usuários internos.
+- `src/app/api/` — camada BFF (`health`, `catalog/featured`, `catalog/products/[slug]`, `auth/*`, `users/me/*`, `admin/users/*`, `admin/catalog/*`, `cep/[cep]`).
 
 ### Regras Inegociáveis de UI/UX & BFF
 1. **Sem cores genéricas nem hex estáticos em `.tsx`:** proibido usar `#hex` ou utilitários `gray-*`, `slate-*`, `zinc-*` em componentes React. Todo estilo vem dos tokens semânticos em `src/app/globals.css`.

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const catalogQuerySchema = z.object({
-  category: z.enum(['decoracao', 'mesa-posta', 'bolsas']).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
   collection: z.string().trim().min(1).max(60).optional(),
 });
 

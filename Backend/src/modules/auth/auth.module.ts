@@ -34,6 +34,7 @@ export class AuthModule {
 
     if (!withDatabase) {
       return {
+        global: true,
         module: AuthModule,
         controllers: [AuthController, UsersController, AdminUsersController],
         providers: [
@@ -54,6 +55,7 @@ export class AuthModule {
     }
 
     return {
+      global: true,
       module: AuthModule,
       imports: [
         MongooseModule.forFeature([

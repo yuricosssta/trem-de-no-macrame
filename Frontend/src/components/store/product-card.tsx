@@ -1,7 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
 import { Check, ShoppingBag } from 'lucide-react';
+import {
+  ProductIllustration,
+  selectProductImageForColor,
+  SWATCH_BG_CLASS,
+} from '@/components/store/product-illustration';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type {
@@ -11,168 +18,6 @@ import type {
 import { cn, formatCurrencyBRL } from '@/lib/utils';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { addToBag, setBagOpen } from '@/store/slices/bag.slice';
-
-const SWATCH_BG_CLASS: Record<SwatchTokenKey, string> = {
-  cru: 'bg-swatch-cru',
-  bege: 'bg-swatch-bege',
-  camel: 'bg-swatch-camel',
-  terracota: 'bg-swatch-terracota',
-  salvia: 'bg-swatch-salvia',
-  pinho: 'bg-swatch-pinho',
-};
-
-const SWATCH_SVG_FILL: Record<SwatchTokenKey, string> = {
-  cru: 'fill-swatch-cru',
-  bege: 'fill-swatch-bege',
-  camel: 'fill-swatch-camel',
-  terracota: 'fill-swatch-terracota',
-  salvia: 'fill-swatch-salvia',
-  pinho: 'fill-swatch-pinho',
-};
-
-function ProductIllustration({
-  illustrationKey,
-  colorKey,
-}: {
-  illustrationKey: CatalogProduct['illustrationKey'];
-  colorKey: SwatchTokenKey;
-}) {
-  const fillClass = SWATCH_SVG_FILL[colorKey];
-
-  if (illustrationKey === 'clutch-mare') {
-    return (
-      <svg
-        viewBox="0 0 240 300"
-        className="h-full w-full p-6"
-        aria-hidden="true"
-      >
-        <ellipse
-          cx="120"
-          cy="252"
-          rx="62"
-          ry="12"
-          className="fill-brand-areia"
-        />
-        <path
-          d="M68 88 C68 48, 172 48, 172 88"
-          className="stroke-brand-cafe"
-          strokeWidth="5"
-          fill="none"
-          strokeLinecap="round"
-        />
-        <rect
-          x="52"
-          y="92"
-          width="136"
-          height="118"
-          rx="18"
-          className={cn(fillClass, 'stroke-brand-cafe')}
-          strokeWidth="2.5"
-        />
-        <path
-          d="M56 122 Q120 162 184 122"
-          className="stroke-brand-cafe"
-          strokeWidth="2"
-          fill="none"
-        />
-        <circle cx="120" cy="144" r="5" className="fill-brand-terracota" />
-        <path
-          d="M66 210V242M84 210V246M102 210V242M120 210V248M138 210V242M156 210V246M174 210V242"
-          className="stroke-brand-cafe"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-
-  if (illustrationKey === 'cachepo-cascata') {
-    return (
-      <svg
-        viewBox="0 0 240 300"
-        className="h-full w-full p-6"
-        aria-hidden="true"
-      >
-        <circle
-          cx="120"
-          cy="34"
-          r="12"
-          className="stroke-brand-cafe"
-          strokeWidth="4"
-          fill="none"
-        />
-        <path
-          d="M114 44 L80 120 M126 44 L160 120 M120 46 L120 120"
-          className="stroke-brand-cafe"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M74 122 H166 L152 186 Q120 202 88 186 Z"
-          className={cn(fillClass, 'stroke-brand-cafe')}
-          strokeWidth="2.5"
-        />
-        <path
-          d="M90 144 L120 168 L150 144"
-          className="stroke-brand-cafe"
-          strokeWidth="2"
-          fill="none"
-          strokeLinecap="round"
-        />
-        <path
-          d="M92 188 V256 M106 192 V264 M120 194 V270 M134 192 V264 M148 188 V256"
-          className="stroke-brand-cafe"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-
-  return (
-    <svg
-      viewBox="0 0 240 300"
-      className="h-full w-full p-6"
-      aria-hidden="true"
-    >
-      <ellipse
-        cx="120"
-        cy="248"
-        rx="58"
-        ry="12"
-        className="fill-brand-areia"
-      />
-      <circle
-        cx="120"
-        cy="72"
-        r="24"
-        className="stroke-brand-cafe"
-        strokeWidth="6"
-        fill="none"
-      />
-      <path
-        d="M120 92 C72 118, 60 176, 76 218 C88 238, 108 246, 120 250 C132 246, 152 238, 164 218 C180 176, 168 118, 120 92 Z"
-        className={cn(fillClass, 'stroke-brand-cafe')}
-        strokeWidth="2.5"
-      />
-      <path
-        d="M120 100 V240"
-        className="stroke-brand-cafe"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M120 132 L88 150 M120 132 L152 150 M120 162 L84 182 M120 162 L156 182 M120 194 L92 212 M120 194 L148 212"
-        className="stroke-brand-cafe"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-      <circle cx="120" cy="134" r="4" className="fill-brand-terracota" />
-      <circle cx="120" cy="166" r="4" className="fill-brand-terracota" />
-      <circle cx="120" cy="198" r="4" className="fill-brand-terracota" />
-    </svg>
-  );
-}
 
 export function ProductCard({ product }: { product: CatalogProduct }) {
   const dispatch = useAppDispatch();
@@ -198,6 +43,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
   const selectedSwatch = product.swatches.find(
     (swatch) => swatch.key === selectedColor,
   );
+  const activeImage = selectProductImageForColor(product.images, selectedColor);
 
   const matchingVariant =
     product.variants.find(
@@ -220,12 +66,16 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
   const isUniqueAlreadyInBag =
     product.variationType === 'unique' && inBagQty >= 1;
   const isAtStockLimit = Boolean(
-    matchingVariant && !isUniqueAlreadyInBag && inBagQty >= matchingVariant.currentStock,
+    matchingVariant &&
+      !isUniqueAlreadyInBag &&
+      inBagQty >= matchingVariant.currentStock,
   );
 
   const displayedPrice = matchingVariant
     ? matchingVariant.price
     : product.basePrice;
+
+  const detailHref = `/produto/${product.slug}`;
 
   function handleColorSelect(colorKey: SwatchTokenKey) {
     setSelectedColor(colorKey);
@@ -255,7 +105,9 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
     if (!matchingVariant || !isSelectedAvailable) return;
 
     if (isUniqueAlreadyInBag) {
-      setLiveMessage(`${product.typeLabel} ${product.name} já está na sua sacola.`);
+      setLiveMessage(
+        `${product.typeLabel} ${product.name} já está na sua sacola.`,
+      );
       dispatch(setBagOpen(true));
       return;
     }
@@ -289,7 +141,11 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
 
   return (
     <article className="flex h-full flex-col rounded-card border border-border-subtle/60 bg-surface-white p-3.5 shadow-sm transition-shadow hover:shadow-md sm:p-4">
-      <div className="relative aspect-[4/5] w-full overflow-hidden rounded-media bg-surface-card">
+      <Link
+        href={detailHref}
+        aria-label={`ver detalhes de ${product.typeLabel} ${product.name}`}
+        className="relative block aspect-[4/5] w-full overflow-hidden rounded-media bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <div className="absolute left-3 top-3 z-10">
           <Badge
             variant={
@@ -299,17 +155,33 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
             {product.badgeLabel}
           </Badge>
         </div>
-        <ProductIllustration
-          illustrationKey={product.illustrationKey}
-          colorKey={selectedColor}
-        />
-      </div>
+        {activeImage ? (
+          <Image
+            src={activeImage.url}
+            alt={activeImage.alt || `${product.typeLabel} ${product.name}`}
+            fill
+            unoptimized
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            className="object-cover transition-transform duration-300 hover:scale-[1.02]"
+          />
+        ) : (
+          <ProductIllustration
+            illustrationKey={product.illustrationKey}
+            colorKey={selectedColor}
+          />
+        )}
+      </Link>
 
       <div className="flex flex-1 flex-col gap-3 pt-4">
         <div className="space-y-1">
           <h3 className="text-lg leading-snug lowercase text-brand-cafe">
-            <span className="font-normal">{product.typeLabel} </span>
-            <span className="font-bold">{product.name}</span>
+            <Link
+              href={detailHref}
+              className="rounded-sm transition-colors hover:text-brand-terracota focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="font-normal">{product.typeLabel} </span>
+              <span className="font-bold">{product.name}</span>
+            </Link>
           </h3>
           <p className="text-sm leading-relaxed lowercase text-brand-cafe-muted">
             {product.subtitle}

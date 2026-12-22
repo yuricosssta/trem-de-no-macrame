@@ -3,6 +3,11 @@ export type ProductVariationType =
   | 'simple_color'
   | 'composite_matrix';
 
+export type ProductIllustrationKey =
+  | 'clutch-mare'
+  | 'cachepo-cascata'
+  | 'porta-guardanapo-folhagem';
+
 export type SwatchTokenKey =
   | 'cru'
   | 'bege'
@@ -16,6 +21,15 @@ export interface CatalogSwatch {
   label: string;
 }
 
+export interface CatalogProductImage {
+  key: string;
+  url: string;
+  alt: string;
+  isPrimary: boolean;
+  colorKey?: SwatchTokenKey;
+  provider?: 'r2' | 'noop';
+}
+
 export interface CatalogVariant {
   sku: string;
   colorKey: SwatchTokenKey;
@@ -26,10 +40,15 @@ export interface CatalogVariant {
   isAvailable: boolean;
 }
 
+export interface AdminCatalogVariant extends CatalogVariant {
+  unitCost: number;
+  unitMargin: number;
+}
+
 export interface CatalogProduct {
   id: string;
   slug: string;
-  categorySlug: 'decoracao' | 'mesa-posta' | 'bolsas';
+  categorySlug: string;
   categoryLabel: string;
   typeLabel: string;
   name: string;
@@ -38,15 +57,13 @@ export interface CatalogProduct {
   collectionLabel: string;
   variationType: ProductVariationType;
   badgeLabel: string;
-  illustrationKey:
-    | 'clutch-mare'
-    | 'cachepo-cascata'
-    | 'porta-guardanapo-folhagem';
+  illustrationKey: ProductIllustrationKey;
   basePrice: number;
   isStartingPrice: boolean;
   composition?: string;
   dimensions: string;
   materials: string[];
+  images: CatalogProductImage[];
   swatches: CatalogSwatch[];
   variants: CatalogVariant[];
   artisanNotes: string[];
@@ -54,16 +71,28 @@ export interface CatalogProduct {
   currentStock: number;
 }
 
-export interface CatalogCategory {
-  slug: 'decoracao' | 'mesa-posta' | 'bolsas';
-  label: string;
-  description: string;
+export interface AdminCatalogProduct extends Omit<CatalogProduct, 'variants'> {
+  variants: AdminCatalogVariant[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
-export interface CatalogCollection {
+export interface CatalogCategory {
+  id: string;
   slug: string;
   label: string;
   description: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface CatalogCollection {
+  id: string;
+  slug: string;
+  label: string;
+  description: string;
+  isFeatured: boolean;
+  isActive: boolean;
 }
 
 export interface FeaturedCatalogResponse {
@@ -73,6 +102,11 @@ export interface FeaturedCatalogResponse {
   source: 'mongodb' | 'seed_fallback';
   totalItems: number;
   minPrice: number;
+}
+
+export interface AdminTaxonomyResponse {
+  categories: CatalogCategory[];
+  collections: CatalogCollection[];
 }
 
 export interface HealthCheckResponse {

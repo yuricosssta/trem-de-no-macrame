@@ -48,10 +48,10 @@ interface AdminNavItem {
 const ADMIN_ITEMS: AdminNavItem[] = [
   { href: '/admin', label: 'visão geral', icon: LayoutDashboard, exact: true },
   {
-    href: '/admin#produtos',
+    href: '/admin/produtos',
     label: 'exposição & produtos',
     icon: FolderKanban,
-    exact: false,
+    exact: true,
     permission: 'catalog:read',
   },
   {

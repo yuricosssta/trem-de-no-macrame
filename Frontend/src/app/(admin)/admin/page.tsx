@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
-import { AlertCircle, Users } from 'lucide-react';
+import { AlertCircle, FolderKanban, Users } from 'lucide-react';
 import { AdminHealthPanel } from '@/components/admin/admin-health-panel';
 import { Button } from '@/components/ui/button';
 import {
@@ -93,14 +93,24 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
           </p>
         </div>
 
-        {canManageUsers && (
-          <Button asChild>
-            <Link href="/admin/usuarios">
-              <Users className="h-4 w-4" aria-hidden="true" />
-              gerenciar usuários internos
-            </Link>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {hasPermission(user, 'catalog:read') && (
+            <Button asChild variant="outline">
+              <Link href="/admin/produtos">
+                <FolderKanban className="h-4 w-4" aria-hidden="true" />
+                gerenciar catálogo
+              </Link>
+            </Button>
+          )}
+          {canManageUsers && (
+            <Button asChild>
+              <Link href="/admin/usuarios">
+                <Users className="h-4 w-4" aria-hidden="true" />
+                gerenciar usuários internos
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       {params.aviso === 'sem_permissao' && (

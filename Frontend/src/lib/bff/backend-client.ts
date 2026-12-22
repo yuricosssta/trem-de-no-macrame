@@ -13,6 +13,9 @@ import type {
   UserProfile,
 } from '@/features/auth/types/auth.types';
 import type {
+  AdminCatalogProduct,
+  AdminTaxonomyResponse,
+  CatalogProduct,
   FeaturedCatalogResponse,
   HealthCheckResponse,
 } from '@/features/catalog/types/catalog.types';
@@ -233,6 +236,43 @@ export async function fetchFeaturedCatalogServer(
       totalItems: filtered.length,
     };
   }
+}
+
+export async function fetchProductBySlugServer(
+  slug: string,
+): Promise<CatalogProduct | null> {
+  try {
+    return await fetchBackendJson<CatalogProduct>(
+      `/api/v1/catalog/products/${encodeURIComponent(slug)}`,
+    );
+  } catch (error) {
+    if (error instanceof BackendApiError && error.status === 404) {
+      return null;
+    }
+    return (
+      FALLBACK_FEATURED_CATALOG.items.find(
+        (item) => item.isActive && item.slug === slug,
+      ) ?? null
+    );
+  }
+}
+
+export async function fetchAdminCatalogProductsServer(): Promise<{
+  items: AdminCatalogProduct[];
+}> {
+  const result = await executeAuthenticatedBackendRequest<{
+    items: AdminCatalogProduct[];
+  }>('/api/v1/admin/catalog/products', { method: 'GET' });
+  return result.data;
+}
+
+export async function fetchAdminCatalogTaxonomyServer(): Promise<AdminTaxonomyResponse> {
+  const result =
+    await executeAuthenticatedBackendRequest<AdminTaxonomyResponse>(
+      '/api/v1/admin/catalog/taxonomy',
+      { method: 'GET' },
+    );
+  return result.data;
 }
 
 export async function fetchHealthServer(): Promise<HealthCheckResponse> {

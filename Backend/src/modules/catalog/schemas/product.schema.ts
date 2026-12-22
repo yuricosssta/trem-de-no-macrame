@@ -1,8 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
+import { ISoftDeletable } from 'src/common/interfaces/base-repository.interface';
 import {
+  ICreateProductVariantRecord,
+  ICatalogProductImage,
   ICatalogSwatch,
-  ICatalogVariant,
+  ProductIllustrationKey,
   ProductVariationType,
 } from 'src/modules/catalog/interfaces/catalog.interface';
 
@@ -13,6 +16,27 @@ class ProductSwatchSubdocument {
 
   @Prop({ required: true })
   label!: string;
+}
+
+@Schema({ _id: false })
+class ProductImageSubdocument {
+  @Prop({ required: true })
+  key!: string;
+
+  @Prop({ required: true })
+  url!: string;
+
+  @Prop({ required: true })
+  alt!: string;
+
+  @Prop({ required: true, default: false })
+  isPrimary!: boolean;
+
+  @Prop({ required: false })
+  colorKey?: string;
+
+  @Prop({ required: false, enum: ['r2', 'noop'], default: 'r2' })
+  provider?: 'r2' | 'noop';
 }
 
 @Schema({ _id: false })
@@ -33,6 +57,9 @@ class ProductVariantSubdocument {
   price!: number;
 
   @Prop({ required: true, default: 0 })
+  unitCost!: number;
+
+  @Prop({ required: true, default: 0 })
   currentStock!: number;
 
   @Prop({ required: true, default: true })
@@ -40,12 +67,12 @@ class ProductVariantSubdocument {
 }
 
 @Schema({ collection: 'products', timestamps: true })
-export class ProductEntity extends Document {
-  @Prop({ required: true, unique: true })
+export class ProductEntity extends Document implements ISoftDeletable {
+  @Prop({ required: true, unique: true, lowercase: true, trim: true })
   slug!: string;
 
-  @Prop({ required: true, enum: ['decoracao', 'mesa-posta', 'bolsas'] })
-  categorySlug!: 'decoracao' | 'mesa-posta' | 'bolsas';
+  @Prop({ required: true, index: true, lowercase: true, trim: true })
+  categorySlug!: string;
 
   @Prop({ required: true })
   categoryLabel!: string;
@@ -59,7 +86,7 @@ export class ProductEntity extends Document {
   @Prop({ required: true })
   subtitle!: string;
 
-  @Prop({ required: true })
+  @Prop({ required: true, index: true, lowercase: true, trim: true })
   collectionSlug!: string;
 
   @Prop({ required: true })
@@ -74,8 +101,12 @@ export class ProductEntity extends Document {
   @Prop({ required: true })
   badgeLabel!: string;
 
-  @Prop({ required: true })
-  illustrationKey!: 'clutch-mare' | 'cachepo-cascata' | 'porta-guardanapo-folhagem';
+  @Prop({
+    required: true,
+    enum: ['clutch-mare', 'cachepo-cascata', 'porta-guardanapo-folhagem'],
+    default: 'cachepo-cascata',
+  })
+  illustrationKey!: ProductIllustrationKey;
 
   @Prop({ required: true })
   basePrice!: number;
@@ -92,11 +123,14 @@ export class ProductEntity extends Document {
   @Prop({ type: [String], default: [] })
   materials!: string[];
 
+  @Prop({ type: [ProductImageSubdocument], default: [] })
+  images!: ICatalogProductImage[];
+
   @Prop({ type: [ProductSwatchSubdocument], default: [] })
   swatches!: ICatalogSwatch[];
 
   @Prop({ type: [ProductVariantSubdocument], default: [] })
-  variants!: ICatalogVariant[];
+  variants!: ICreateProductVariantRecord[];
 
   @Prop({ type: [String], default: [] })
   artisanNotes!: string[];
@@ -104,8 +138,11 @@ export class ProductEntity extends Document {
   @Prop({ required: true, default: 0 })
   currentStock!: number;
 
-  @Prop({ required: true, default: true })
+  @Prop({ required: true, default: true, index: true })
   isActive!: boolean;
+
+  createdAt!: Date;
+  updatedAt!: Date;
 }
 
 export const ProductSchema = SchemaFactory.createForClass(ProductEntity);
