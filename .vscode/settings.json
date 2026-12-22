@@ -1,0 +1,16 @@
+{
+  "files.eol": "\n",
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "eslint.useFlatConfig": true,
+  "eslint.workingDirectories": ["Backend", "Frontend"],
+  "tailwindCSS.experimental.configFile": "Frontend/src/app/globals.css",
+  "typescript.preferences.importModuleSpecifier": "non-relative",
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/.next": true,
+    "**/Frontend/cache": true,
+    "**/pnpm-lock.yaml": true
+  }
+}
