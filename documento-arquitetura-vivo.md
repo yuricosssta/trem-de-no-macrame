@@ -1,7 +1,7 @@
 # Documento de Arquitetura Vivo — trem de nó
 
-> **Status:** Fundação inicial estabelecida  
-> **Última atualização:** 2026-12-21  
+> **Status:** Fundação + Autenticação/RBAC implementados  
+> **Última atualização:** 2026-12-22  
 > **Marca:** `trem de nó` · `feito à mão`  
 > **Origem:** Conselheiro Lafaiete (MG) & Congonhas (MG) — referência estética em Morro de São Paulo (BA)
 
@@ -87,10 +87,50 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 | `order.cancelled` | `orderId`, `reason`, `items` | `OrdersService` | Liberação de reserva |
 | `stock.deducted` | `IStockDeductedEvent` | `InventoryEventsListener` | Auditoria / Alertas de ruptura |
 | `finance.entry.recorded` | `IFinanceEntryRecordedEvent` | `FinanceEventsListener` | Relatórios / Dashboard |
+| `user.invited` | `IUserInvitedEvent` | `AuthService` | Auditoria / Notificação de acesso interno |
 
 ---
 
-## 4. Modelagem de Domínio Planejada
+## 4. Autenticação, RBAC e Proteção de Dados (`AuthModule`)
+
+### Fluxo de Autenticação
+- **Equipe interna (`ADMIN`, `CATALOG`, `SALES`, `FINANCE`) e `ADMIN_EMAILS`:** login **exclusivamente via Google OAuth 2.0** (Authorization Code + PKCE S256 server-side no BFF `/api/auth/google` → `/api/auth/google/callback`). O Backend valida assinatura RS256, `iss`, `aud`, `exp` e `email_verified` do `id_token` usando o JWKS oficial do Google (`GoogleTokenVerifier`).
+- **Clientes (`CUSTOMER`):** cadastro inicial via Google OAuth. Na tela `/conta/dados`, podem definir/alterar senha local (`crypto.scrypt` + `timingSafeEqual`) para futuros logins via e-mail + senha (`/api/auth/login`), com fluxo completo de recuperação de senha (`/esqueci-senha` → Resend → `/redefinir-senha`).
+- **Sessão & Revogação:** Access JWT HS256 (15 min) + Refresh Token rotacionado (7 dias) mantidos em cookies `HttpOnly` (`tremdeno_session` e `tremdeno_refresh`). `tokenVersion` + SHA-256 do refresh token no MongoDB garantem revogação imediata em logout, troca de senha, alteração de papel, inativação ou detecção de reuso.
+
+### Matriz RBAC (`ROLE_PERMISSIONS`)
+| Papel | Escopo | Permissões |
+| :--- | :--- | :--- |
+| `ADMIN` | Total + gestão de usuários (`/admin/usuarios`) | Todas (`catalog:*`, `inventory:*`, `orders:*`, `finance:*`, `users:manage`, `profile:self`) |
+| `CATALOG` | Catálogo & estoque | `catalog:read/write`, `inventory:read/write`, `profile:self` |
+| `SALES` | Vendas manuais & reservas Pix | `catalog:read`, `inventory:read`, `orders:read/write`, `profile:self` |
+| `FINANCE` | Financeiro & leitura de pedidos | `orders:read`, `finance:read/write`, `profile:self` |
+| `CUSTOMER` | Área do cliente (`/conta`, `/conta/dados`) | `profile:self` |
+
+- `ADMIN_EMAILS` (lista separada por vírgula no `Backend/.env`) garante papel `ADMIN` automático e protege essas contas contra rebaixamento ou inativação no painel.
+- Em `/admin/usuarios`, o `ADMIN` cadastra qualquer papel interno (promovendo contas `CUSTOMER` existentes e desabilitando senha local), altera papéis, inativa/reativa (soft delete com `isActive: false`) e dispara convite via Resend.
+
+### Criptografia de Dados Cadastrais em Repouso
+- `phone`, `cpf` e `address` (`zipCode`, `street`, `number`, `complement`, `neighborhood`, `city`, `state`) são criptografados com **AES-256-GCM** (`DATA_ENCRYPTION_KEY` de 32 bytes hex no `Backend/.env`, IV aleatório de 12 bytes + auth tag por registro) de forma transparente em `UsersMongoRepository`.
+- E-mail e nome permanecem indexados para login único e listagem administrativa.
+
+### Rotas BFF de Autenticação, Perfil e Gestão
+- `GET /api/auth/google`, `GET /api/auth/google/callback`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/refresh`, `GET /api/auth/session`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`
+- `GET/PATCH /api/users/me/profile`, `POST /api/users/me/password`
+- `GET/POST /api/admin/users`, `PATCH /api/admin/users/[id]`, `PATCH /api/admin/users/[id]/status`
+- `GET /api/cep/[cep]` (proxy server-side para ViaCEP)
+
+### Variáveis de Ambiente de Auth & Criptografia
+- **Backend:** `FRONTEND_URL`, `JWT_SECRET`, `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`, `DATA_ENCRYPTION_KEY`, `ADMIN_EMAILS`, `GOOGLE_CLIENT_ID` (defaults de dev de `JWT_SECRET` e `DATA_ENCRYPTION_KEY` são rejeitados em `NODE_ENV=production`).
+- **Frontend:** `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+
+### Proteção de Rotas Frontend
+- `Frontend/src/proxy.ts` (Next.js 16) intercepta `/admin/:path*` e `/conta/:path*` e redireciona visitantes sem cookies para `/entrar?next=...`.
+- Validação real de sessão e papel é sempre executada no servidor (`getServerSession()` em Server Components/Layouts e guards `JwtAuthGuard`/`RolesGuard`/`PermissionsGuard` no Backend).
+
+---
+
+## 5. Modelagem de Domínio Planejada
 
 - **Categories & Collections (`isActive`):** taxonomia por uso/ambiente (`decoração`, `mesa posta`, `bolsas`) e coleções editoriais (ex.: `primeiros nós`).
 - **Products (`ProductSchema`):** suporta os 3 cenários oficiais do catálogo:
@@ -98,14 +138,14 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
   - `simple_color` — variação simples de cor com preço único (ex.: *cachepô cascata*).
   - `composite_matrix` — matriz cor × tamanho de kit com preço escalonado e disponibilidade assimétrica (ex.: *porta-guardanapo folhagem*).
   - Inclui ficha técnica (`dimensions`, `materials`, `composition`) e `artisanNotes` dinâmicas.
-- **Users & RBAC (`IAuthUser`):** papéis `ADMIN`, `OPERATOR` e `CUSTOMER`. Autenticação via JWT em cookies `HttpOnly` gerenciados pelo BFF (`/api/auth/*`).
+- **Users & RBAC (`IAuthUser`, `IUserRecord`):** papéis `ADMIN`, `CATALOG`, `SALES`, `FINANCE` e `CUSTOMER` (implementado em `src/modules/auth/`). Autenticação via Google OAuth (PKCE) e e-mail/senha apenas para clientes, com cookies `HttpOnly` gerenciados pelo BFF.
 - **Orders (`IOrder`):** `status` (`awaiting_payment`, `paid`, `preparing`, `ready_for_pickup`, `shipped`, `delivered`, `cancelled`), `channel` (`storefront`, `manual_admin`), `fulfillmentMethod` (`pickup_lafaiete`, `pickup_congonhas`, `shipping`), `paymentMethod` (`pix_manual`, `future_gateway`).
 - **StockMovements (próxima fase):** trilha imutável de entradas, reservas, liberações e baixas usando `Precision`.
 - **FinanceEntries (próxima fase):** receitas, custos de material, taxas futuras e margens calculadas com `Precision`.
 
 ---
 
-## 5. Arquitetura do Frontend (`Frontend/`)
+## 6. Arquitetura do Frontend (`Frontend/`)
 
 ### Stack
 - Next.js 16 (App Router, `output: 'standalone'`, container base `node:22-slim` com `sharp@0.35.6`)
@@ -116,9 +156,9 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 - Alias `@/*` → `./src/*`
 
 ### Route Groups
-- `src/app/(store)/` — vitrine pública (`/`), página institucional (`/sobre`) e área do cliente (`/conta` — *meus pedidos*).
-- `src/app/(admin)/` — painel administrativo (`/admin`) para gestão de catálogo, estoque, vendas manuais e financeiro.
-- `src/app/api/` — camada BFF (`health`, `catalog/featured`, `auth/session`).
+- `src/app/(store)/` — vitrine pública (`/`), página institucional (`/sobre`), autenticação (`/entrar`, `/esqueci-senha`, `/redefinir-senha`) e área do cliente (`/conta`, `/conta/dados`).
+- `src/app/(admin)/` — painel administrativo (`/admin`, `/admin/usuarios`) protegido por RBAC para gestão de catálogo, estoque, vendas manuais, financeiro e usuários internos.
+- `src/app/api/` — camada BFF (`health`, `catalog/featured`, `auth/*`, `users/me/*`, `admin/users/*`, `cep/[cep]`).
 
 ### Regras Inegociáveis de UI/UX & BFF
 1. **Sem cores genéricas nem hex estáticos em `.tsx`:** proibido usar `#hex` ou utilitários `gray-*`, `slate-*`, `zinc-*` em componentes React. Todo estilo vem dos tokens semânticos em `src/app/globals.css`.

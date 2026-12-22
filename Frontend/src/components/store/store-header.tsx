@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, ShoppingBag, User } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { LayoutDashboard, LogIn, Menu, ShoppingBag, User } from 'lucide-react';
 import { TremDeNoLogo } from '@/components/brand/TremDeNoLogo';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,6 +16,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
+import { authSessionQueryOptions } from '@/features/auth/queries/auth.queries';
+import { isInternalRole } from '@/features/auth/types/auth.types';
 import { cn } from '@/lib/utils';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setBagOpen } from '@/store/slices/bag.slice';
@@ -33,6 +36,11 @@ export function StoreHeader() {
   const dispatch = useAppDispatch();
   const bagItems = useAppSelector((state) => state.bag.items);
   const totalCount = bagItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  const { data: session } = useQuery(authSessionQueryOptions());
+  const user = session?.authenticated ? session.user : null;
+  const userIsInternal = isInternalRole(user?.role);
+  const firstName = user?.name?.split(' ')[0]?.toLowerCase() ?? 'conta';
 
   return (
     <header className="sticky top-0 z-40 border-b border-border-subtle bg-brand-areia/95 backdrop-blur-sm">
@@ -81,21 +89,52 @@ export function StoreHeader() {
                   );
                 })}
                 <div className="my-3 border-t border-border-subtle" />
-                <SheetClose asChild>
-                  <Link
-                    href="/conta"
-                    aria-current={pathname === '/conta' ? 'page' : undefined}
-                    className={cn(
-                      'flex min-h-12 items-center gap-2 rounded-media px-4 text-base font-medium lowercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      pathname === '/conta'
-                        ? 'bg-surface-card text-brand-terracota'
-                        : 'text-brand-cafe hover:bg-surface-card active:bg-surface-card',
+                {user ? (
+                  <>
+                    <SheetClose asChild>
+                      <Link
+                        href="/conta"
+                        aria-current={pathname.startsWith('/conta') ? 'page' : undefined}
+                        className={cn(
+                          'flex min-h-12 items-center gap-2 rounded-media px-4 text-base font-medium lowercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          pathname.startsWith('/conta')
+                            ? 'bg-surface-card text-brand-terracota'
+                            : 'text-brand-cafe hover:bg-surface-card active:bg-surface-card',
+                        )}
+                      >
+                        <User className="h-4 w-4" aria-hidden="true" />
+                        minha conta ({firstName})
+                      </Link>
+                    </SheetClose>
+                    {userIsInternal && (
+                      <SheetClose asChild>
+                        <Link
+                          href="/admin"
+                          className="flex min-h-12 items-center gap-2 rounded-media px-4 text-base font-medium lowercase text-brand-cafe transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                          painel interno
+                        </Link>
+                      </SheetClose>
                     )}
-                  >
-                    <User className="h-4 w-4" aria-hidden="true" />
-                    meus pedidos
-                  </Link>
-                </SheetClose>
+                  </>
+                ) : (
+                  <SheetClose asChild>
+                    <Link
+                      href="/entrar"
+                      aria-current={pathname === '/entrar' ? 'page' : undefined}
+                      className={cn(
+                        'flex min-h-12 items-center gap-2 rounded-media px-4 text-base font-medium lowercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        pathname === '/entrar'
+                          ? 'bg-surface-card text-brand-terracota'
+                          : 'text-brand-cafe hover:bg-surface-card active:bg-surface-card',
+                      )}
+                    >
+                      <LogIn className="h-4 w-4" aria-hidden="true" />
+                      entrar
+                    </Link>
+                  </SheetClose>
+                )}
               </nav>
             </SheetContent>
           </Sheet>
@@ -135,19 +174,46 @@ export function StoreHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link
-            href="/conta"
-            aria-current={pathname === '/conta' ? 'page' : undefined}
-            aria-label="minha conta e meus pedidos"
-            className={cn(
-              'hidden h-11 w-11 items-center justify-center rounded-pill transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex',
-              pathname === '/conta'
-                ? 'bg-surface-card text-brand-terracota'
-                : 'text-brand-cafe hover:bg-surface-card hover:text-brand-terracota active:bg-surface-card',
-            )}
-          >
-            <User className="h-5 w-5" aria-hidden="true" />
-          </Link>
+          {userIsInternal && (
+            <Link
+              href="/admin"
+              className="hidden min-h-11 items-center gap-1.5 rounded-pill border border-brand-oliva bg-brand-oliva/30 px-3 text-xs font-medium lowercase text-brand-cafe transition-colors hover:bg-brand-folha/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex"
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
+              painel
+            </Link>
+          )}
+
+          {user ? (
+            <Link
+              href="/conta"
+              aria-current={pathname.startsWith('/conta') ? 'page' : undefined}
+              aria-label={`minha conta de ${user.name}`}
+              className={cn(
+                'hidden min-h-11 items-center gap-1.5 rounded-pill px-3 text-sm font-medium lowercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex',
+                pathname.startsWith('/conta')
+                  ? 'bg-surface-card text-brand-terracota'
+                  : 'text-brand-cafe hover:bg-surface-card hover:text-brand-terracota active:bg-surface-card',
+              )}
+            >
+              <User className="h-4 w-4" aria-hidden="true" />
+              <span>{firstName}</span>
+            </Link>
+          ) : (
+            <Link
+              href="/entrar"
+              aria-current={pathname === '/entrar' ? 'page' : undefined}
+              className={cn(
+                'hidden min-h-11 items-center gap-1.5 rounded-pill px-3 text-sm font-medium lowercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex',
+                pathname === '/entrar'
+                  ? 'bg-surface-card text-brand-terracota'
+                  : 'text-brand-cafe hover:bg-surface-card hover:text-brand-terracota active:bg-surface-card',
+              )}
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <span>entrar</span>
+            </Link>
+          )}
 
           <Button
             variant="ghost"

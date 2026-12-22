@@ -4,6 +4,7 @@ export const DOMAIN_EVENTS = {
   ORDER_CANCELLED: 'order.cancelled',
   STOCK_DEDUCTED: 'stock.deducted',
   FINANCE_ENTRY_RECORDED: 'finance.entry.recorded',
+  USER_INVITED: 'user.invited',
 } as const;
 
 export type DomainEventName = (typeof DOMAIN_EVENTS)[keyof typeof DOMAIN_EVENTS];
@@ -41,4 +42,13 @@ export interface IFinanceEntryRecordedEvent {
   estimatedCost: number;
   netMargin: number;
   recordedAt: string;
+}
+
+export interface IUserInvitedEvent {
+  userId: string;
+  email: string;
+  role: 'ADMIN' | 'CATALOG' | 'SALES' | 'FINANCE';
+  invitedBy: string;
+  promotedFromCustomer: boolean;
+  occurredAt: string;
 }

@@ -1,29 +1,49 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import {
+  clearAuthCookies,
+  setAuthCookies,
+} from '@/lib/bff/auth-cookies';
+import {
+  BackendApiError,
+  executeAuthenticatedBackendRequest,
+} from '@/lib/bff/backend-client';
+import type { AuthUser } from '@/features/auth/types/auth.types';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('tremdeno_session')?.value;
+  try {
+    const result = await executeAuthenticatedBackendRequest<{ user: AuthUser }>(
+      '/api/v1/auth/me',
+      { method: 'GET' },
+    );
 
-  if (!token) {
-    return NextResponse.json(
+    const response = NextResponse.json(
+      {
+        authenticated: true,
+        user: result.data.user,
+      },
+      { status: 200 },
+    );
+
+    if (result.refreshedTokens) {
+      setAuthCookies(response, result.refreshedTokens);
+    }
+
+    return response;
+  } catch (error) {
+    const response = NextResponse.json(
       {
         authenticated: false,
         user: null,
       },
       { status: 200 },
     );
-  }
 
-  // Estrutura base: validação JWT junto ao Backend será conectada no módulo Auth.
-  return NextResponse.json(
-    {
-      authenticated: false,
-      user: null,
-      message: 'Sessão pendente de integração com o módulo Auth do Backend.',
-    },
-    { status: 200 },
-  );
+    if (error instanceof BackendApiError && error.status === 401) {
+      clearAuthCookies(response);
+    }
+
+    return response;
+  }
 }

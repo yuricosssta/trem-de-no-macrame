@@ -1,11 +1,33 @@
 import 'server-only';
+import { cookies } from 'next/headers';
 import { FALLBACK_FEATURED_CATALOG } from '@/lib/bff/fallback-catalog';
+import {
+  REFRESH_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+} from '@/lib/bff/auth-cookies';
+import type {
+  AuthTokensPayload,
+  AuthUser,
+  InternalUserListItem,
+  SessionResponse,
+  UserProfile,
+} from '@/features/auth/types/auth.types';
 import type {
   FeaturedCatalogResponse,
   HealthCheckResponse,
 } from '@/features/catalog/types/catalog.types';
 
-const REQUEST_TIMEOUT_MS = 3000;
+const REQUEST_TIMEOUT_MS = 5000;
+
+export class BackendApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'BackendApiError';
+  }
+}
 
 function getInternalApiUrl(): string {
   return (process.env.INTERNAL_API_URL || 'http://localhost:3001').replace(
@@ -14,28 +36,180 @@ function getInternalApiUrl(): string {
   );
 }
 
-export async function fetchBackendJson<T>(path: string): Promise<T> {
+interface BackendRequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
+  body?: unknown;
+  accessToken?: string;
+  timeoutMs?: number;
+}
+
+export async function backendRequest<T>(
+  path: string,
+  options: BackendRequestOptions = {},
+): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? REQUEST_TIMEOUT_MS,
+  );
 
   try {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+    };
+
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    if (options.accessToken) {
+      headers.Authorization = `Bearer ${options.accessToken}`;
+    }
+
     const response = await fetch(`${getInternalApiUrl()}${path}`, {
-      method: 'GET',
+      method: options.method ?? 'GET',
       cache: 'no-store',
       signal: controller.signal,
-      headers: {
-        Accept: 'application/json',
-      },
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
 
     if (!response.ok) {
-      throw new Error(`Backend respondeu status ${response.status}`);
+      let message = `Erro ao comunicar com o servidor (${response.status}).`;
+      try {
+        const errorBody = (await response.json()) as {
+          message?: string | string[];
+        };
+        if (Array.isArray(errorBody.message)) {
+          message = errorBody.message.join(' ');
+        } else if (typeof errorBody.message === 'string') {
+          message = errorBody.message;
+        }
+      } catch {
+        // mantém mensagem padrão
+      }
+      throw new BackendApiError(response.status, message);
     }
 
     return (await response.json()) as T;
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function fetchBackendJson<T>(path: string): Promise<T> {
+  return backendRequest<T>(path, { method: 'GET', timeoutMs: 3000 });
+}
+
+export async function executeAuthenticatedBackendRequest<T>(
+  path: string,
+  options: Omit<BackendRequestOptions, 'accessToken'> = {},
+): Promise<{
+  data: T;
+  refreshedTokens?: AuthTokensPayload;
+}> {
+  const cookieStore = await cookies();
+  const accessToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const refreshToken = cookieStore.get(REFRESH_COOKIE_NAME)?.value;
+
+  if (!accessToken && !refreshToken) {
+    throw new BackendApiError(401, 'Sessão não encontrada.');
+  }
+
+  if (accessToken) {
+    try {
+      const data = await backendRequest<T>(path, {
+        ...options,
+        accessToken,
+      });
+      return { data };
+    } catch (error) {
+      if (
+        !(error instanceof BackendApiError) ||
+        error.status !== 401 ||
+        !refreshToken
+      ) {
+        throw error;
+      }
+    }
+  }
+
+  if (!refreshToken) {
+    throw new BackendApiError(401, 'Sessão expirada.');
+  }
+
+  const refreshedTokens = await backendRequest<AuthTokensPayload>(
+    '/api/v1/auth/refresh',
+    {
+      method: 'POST',
+      body: { refreshToken },
+    },
+  );
+
+  const data = await backendRequest<T>(path, {
+    ...options,
+    accessToken: refreshedTokens.accessToken,
+  });
+
+  return { data, refreshedTokens };
+}
+
+export async function getServerSession(): Promise<SessionResponse> {
+  try {
+    const result = await executeAuthenticatedBackendRequest<{ user: AuthUser }>(
+      '/api/v1/auth/me',
+      { method: 'GET' },
+    );
+    return {
+      authenticated: true,
+      user: result.data.user,
+    };
+  } catch {
+    return {
+      authenticated: false,
+      user: null,
+    };
+  }
+}
+
+export async function fetchMyProfileServer(): Promise<UserProfile> {
+  const result = await executeAuthenticatedBackendRequest<UserProfile>(
+    '/api/v1/users/me/profile',
+    { method: 'GET' },
+  );
+  return result.data;
+}
+
+export async function fetchAdminUsersServer(): Promise<{
+  items: InternalUserListItem[];
+}> {
+  const result = await executeAuthenticatedBackendRequest<{
+    items: InternalUserListItem[];
+  }>('/api/v1/admin/users', { method: 'GET' });
+  return result.data;
+}
+
+export async function fetchGoogleAuthAvailability(): Promise<{
+  frontendConfigured: boolean;
+  backendConfigured: boolean;
+}> {
+  const frontendConfigured = Boolean(
+    process.env.GOOGLE_CLIENT_ID?.trim() &&
+      process.env.GOOGLE_CLIENT_SECRET?.trim(),
+  );
+
+  let backendConfigured = false;
+  try {
+    const config = await backendRequest<{ googleEnabled: boolean }>(
+      '/api/v1/auth/config',
+      { method: 'GET', timeoutMs: 2500 },
+    );
+    backendConfigured = config.googleEnabled;
+  } catch {
+    backendConfigured = false;
+  }
+
+  return { frontendConfigured, backendConfigured };
 }
 
 export async function fetchFeaturedCatalogServer(
