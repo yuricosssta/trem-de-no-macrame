@@ -62,7 +62,7 @@ const ADMIN_ITEMS: AdminNavItem[] = [
     permission: 'inventory:read',
   },
   {
-    href: '/admin#vendas',
+    href: '/admin/pedidos?aba=nova-venda',
     label: 'vendas manuais',
     icon: ShoppingCart,
     exact: false,
@@ -76,10 +76,10 @@ const ADMIN_ITEMS: AdminNavItem[] = [
     permission: 'finance:read',
   },
   {
-    href: '/admin#pedidos',
+    href: '/admin/pedidos',
     label: 'reservas Pix',
     icon: ReceiptText,
-    exact: false,
+    exact: true,
     permission: 'orders:read',
   },
   {

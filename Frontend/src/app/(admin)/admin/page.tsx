@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
-import { AlertCircle, Boxes, FolderKanban, Users } from 'lucide-react';
+import { AlertCircle, Boxes, FolderKanban, ReceiptText, Users } from 'lucide-react';
 import { AdminHealthPanel } from '@/components/admin/admin-health-panel';
 import { Button } from '@/components/ui/button';
 import {
@@ -107,6 +107,14 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
               <Link href="/admin/estoque">
                 <Boxes className="h-4 w-4" aria-hidden="true" />
                 estoque
+              </Link>
+            </Button>
+          )}
+          {hasPermission(user, 'orders:read') && (
+            <Button asChild variant="outline">
+              <Link href="/admin/pedidos">
+                <ReceiptText className="h-4 w-4" aria-hidden="true" />
+                pedidos &amp; vendas
               </Link>
             </Button>
           )}

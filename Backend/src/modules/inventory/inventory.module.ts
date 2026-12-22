@@ -22,6 +22,7 @@ export class InventoryModule {
   static register(withDatabase: boolean): DynamicModule {
     if (!withDatabase) {
       return {
+        global: true,
         module: InventoryModule,
         controllers: [AdminInventoryController],
         providers: [
@@ -37,6 +38,7 @@ export class InventoryModule {
     }
 
     return {
+      global: true,
       module: InventoryModule,
       imports: [
         MongooseModule.forFeature([

@@ -51,8 +51,8 @@ export class AppModule {
         HealthModule.register(hasDatabase),
         CatalogModule.register(hasDatabase),
         AuthModule.register(hasDatabase),
-        OrdersModule,
         InventoryModule.register(hasDatabase),
+        OrdersModule.register(hasDatabase),
         FinanceModule,
       ],
     };

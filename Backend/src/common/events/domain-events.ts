@@ -17,6 +17,16 @@ export interface IOrderEventItem {
   unitCost: number;
 }
 
+export interface IOrderCreatedEvent {
+  orderId: string;
+  orderCode: string;
+  channel: 'storefront' | 'manual_admin';
+  totalAmount: number;
+  items: IOrderEventItem[];
+  reservedUntil?: string;
+  createdAt: string;
+}
+
 export interface IOrderPaidEvent {
   orderId: string;
   channel: 'storefront' | 'manual_admin';

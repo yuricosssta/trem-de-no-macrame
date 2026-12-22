@@ -1,9 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  CheckCircle2,
   ExternalLink,
+  LogIn,
   Minus,
   Plus,
   RotateCcw,
@@ -19,6 +23,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { authSessionQueryOptions } from '@/features/auth/queries/auth.queries';
+import type { Order } from '@/features/orders/types/order.types';
 import { cn, formatCurrencyBRL } from '@/lib/utils';
 import { buildWhatsappUrl } from '@/lib/whatsapp';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -57,32 +63,36 @@ const FULFILLMENT_OPTIONS: Array<{
   },
 ];
 
+function formatDateTimePt(iso?: string): string {
+  if (!iso) return '';
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
 export function BagDrawer() {
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const { items, isOpen } = useAppSelector((state) => state.bag);
   const fulfillment = useAppSelector((state) => state.preferences.fulfillment);
 
+  const { data: session } = useQuery(authSessionQueryOptions());
+  const isAuthenticated = Boolean(session?.authenticated && session.user);
+
   const [submitting, setSubmitting] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<
     | { type: 'single'; item: BagItem; label: string }
     | { type: 'clear'; items: BagItem[]; label: string }
     | null
   >(null);
-  const [checkoutNotice, setCheckoutNotice] = useState<{
-    key: string;
-    type: 'blocked' | 'unconfigured' | 'opened';
-    url?: string;
-    message: string;
-  } | null>(null);
-
-  const currentBagKey = `${fulfillment}:${items
-    .map((item) => `${item.variantSku}x${item.quantity}`)
-    .join(',')}`;
-  const visibleCheckoutNotice =
-    checkoutNotice && checkoutNotice.key === currentBagKey
-      ? checkoutNotice
-      : null;
 
   const totalCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = items.reduce(
@@ -94,16 +104,16 @@ export function BagDrawer() {
     (opt) => opt.value === fulfillment,
   );
 
-  function buildOrderSummaryUrl(): string | null {
+  function buildOrderWhatsappUrl(order: Order): string | null {
     const lines = [
-      'olá, trem de nó! quero reservar as peças abaixo:',
-      ...items.map(
+      `olá, trem de nó! acabei de fazer a reserva ${order.code}:`,
+      ...order.items.map(
         (item) =>
-          `• ${item.quantity}x ${item.typeLabel} ${item.name} (${item.colorLabel}${item.kitSize ? `, kit com ${item.kitSize}` : ''}) — ${formatCurrencyBRL(item.unitPrice * item.quantity)}`,
+          `• ${item.quantity}x ${item.name} (${item.colorLabel}${item.kitSize ? `, kit com ${item.kitSize}` : ''}) — ${formatCurrencyBRL(item.lineTotal)}`,
       ),
-      `subtotal: ${formatCurrencyBRL(subtotal)}`,
+      `total: ${formatCurrencyBRL(order.totalAmount)}`,
       `entrega: ${selectedFulfillment?.label ?? 'a combinar'}`,
-      'pagamento preferencial: Pix manual',
+      'segue meu comprovante Pix para confirmação.',
     ];
     return buildWhatsappUrl(lines.join('\n'));
   }
@@ -147,57 +157,75 @@ export function BagDrawer() {
     setUndoSnapshot(null);
   }
 
-  function handleCheckoutRedirect() {
-    if (items.length === 0) return;
+  async function handleReserveOrder() {
+    if (items.length === 0 || !isAuthenticated) return;
+    setOrderError(null);
     setSubmitting(true);
-    setCheckoutNotice(null);
 
-    const whatsappUrl = buildOrderSummaryUrl();
-    if (!whatsappUrl) {
+    try {
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fulfillmentMethod: fulfillment,
+          items: items.map((item) => ({
+            productId: item.productId,
+            variantSku: item.variantSku,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+
+      const body = (await response.json()) as {
+        order?: Order;
+        message?: string;
+      };
+
+      if (!response.ok || !body.order) {
+        setOrderError(
+          body.message ?? 'não foi possível reservar suas peças agora.',
+        );
+        return;
+      }
+
+      setCreatedOrder(body.order);
+      setUndoSnapshot(null);
+      dispatch(clearBag());
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['catalog', 'featured'] }),
+        queryClient.invalidateQueries({ queryKey: ['orders', 'me'] }),
+      ]);
+    } catch {
+      setOrderError(
+        'erro de conexão ao registrar a reserva. tente novamente.',
+      );
+    } finally {
       setSubmitting(false);
-      setCheckoutNotice({
-        key: currentBagKey,
-        type: 'unconfigured',
-        message:
-          'o atendimento pelo WhatsApp está temporariamente indisponível — tente novamente em instantes.',
-      });
-      return;
     }
-
-    const openedWindow = window.open(
-      whatsappUrl,
-      '_blank',
-      'noopener,noreferrer',
-    );
-
-    if (!openedWindow) {
-      setCheckoutNotice({
-        key: currentBagKey,
-        type: 'blocked',
-        url: whatsappUrl,
-        message:
-          'seu navegador bloqueou a abertura automática. toque no botão abaixo para enviar o pedido pelo WhatsApp.',
-      });
-    } else {
-      setCheckoutNotice({
-        key: currentBagKey,
-        type: 'opened',
-        url: whatsappUrl,
-        message:
-          'resumo preparado no WhatsApp! se a conversa não abriu, use o atalho abaixo.',
-      });
-    }
-
-    window.setTimeout(() => setSubmitting(false), 400);
   }
 
+  const orderWhatsappUrl = createdOrder
+    ? buildOrderWhatsappUrl(createdOrder)
+    : null;
+
   return (
-    <Sheet open={isOpen} onOpenChange={(open) => dispatch(setBagOpen(open))}>
+    <Sheet
+      open={isOpen}
+      onOpenChange={(open) => {
+        dispatch(setBagOpen(open));
+        if (!open) {
+          setOrderError(null);
+          if (items.length === 0) {
+            setCreatedOrder(null);
+          }
+        }
+      }}
+    >
       <SheetContent side="right" className="bg-surface-white">
         <SheetHeader>
           <SheetTitle>sua sacola</SheetTitle>
           <SheetDescription>
-            reserva manual com pagamento facilitado via Pix.
+            reserva com baixa de estoque protegida e pagamento via Pix.
           </SheetDescription>
         </SheetHeader>
 
@@ -219,7 +247,55 @@ export function BagDrawer() {
           </div>
         )}
 
-        {items.length === 0 ? (
+        {createdOrder && items.length === 0 ? (
+          <div className="flex flex-1 flex-col justify-center gap-5 px-6 py-8">
+            <div className="space-y-2 rounded-card border border-brand-oliva bg-brand-oliva/20 p-5 text-brand-cafe">
+              <div className="flex items-center gap-2 font-medium lowercase">
+                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                reserva confirmada!
+              </div>
+              <p className="font-display text-2xl font-bold tracking-wide">
+                {createdOrder.code}
+              </p>
+              <p className="text-xs leading-relaxed text-brand-cafe-muted">
+                suas peças estão reservadas para você
+                {createdOrder.reservedUntil
+                  ? ` até ${formatDateTimePt(createdOrder.reservedUntil)}`
+                  : ''}
+                . total: <strong>{formatCurrencyBRL(createdOrder.totalAmount)}</strong>.
+              </p>
+            </div>
+
+            {createdOrder.paymentInstructions && (
+              <p className="rounded-media border border-border-subtle bg-surface-card p-4 text-xs leading-relaxed text-brand-cafe-muted">
+                {createdOrder.paymentInstructions}
+              </p>
+            )}
+
+            <div className="space-y-2">
+              {orderWhatsappUrl && (
+                <Button asChild size="lg" className="w-full">
+                  <a
+                    href={orderWhatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    enviar comprovante no WhatsApp
+                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                </Button>
+              )}
+              <Button
+                asChild
+                variant="outline"
+                className="w-full"
+                onClick={() => dispatch(setBagOpen(false))}
+              >
+                <Link href="/conta">ver em meus pedidos</Link>
+              </Button>
+            </div>
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-pill bg-surface-card text-brand-terracota">
               <ShoppingBag className="h-7 w-7" aria-hidden="true" />
@@ -393,59 +469,67 @@ export function BagDrawer() {
                   {formatCurrencyBRL(subtotal)}
                 </span>
               </div>
-              <p className="text-xs text-brand-cafe-muted">
-                ao continuar, enviamos o resumo para o WhatsApp e reservamos sua
-                peça até a confirmação do Pix.
-              </p>
 
-              {visibleCheckoutNotice && (
+              {orderError && (
                 <div
-                  role="status"
-                  aria-live="polite"
-                  className="space-y-2 rounded-media border border-border-subtle bg-surface-white p-3 text-xs text-brand-cafe"
+                  role="alert"
+                  className="flex items-start gap-2 rounded-media border border-brand-terracota bg-brand-terracota/10 p-3 text-xs text-brand-cafe"
                 >
-                  <div className="flex items-start gap-2">
-                    <AlertCircle
-                      className="mt-0.5 h-4 w-4 shrink-0 text-brand-terracota"
-                      aria-hidden="true"
-                    />
-                    <span>{visibleCheckoutNotice.message}</span>
-                  </div>
-                  {visibleCheckoutNotice.url && (
-                    <a
-                      href={visibleCheckoutNotice.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-pill border border-brand-cafe px-4 text-xs font-medium lowercase text-brand-cafe transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      abrir WhatsApp manualmente
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
-                  )}
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-terracota"
+                    aria-hidden="true"
+                  />
+                  <span>{orderError}</span>
                 </div>
               )}
 
-              <Button
-                className="w-full"
-                size="lg"
-                disabled={submitting}
-                onClick={handleCheckoutRedirect}
-              >
-                {submitting ? (
-                  <>
-                    <TremDeNoLogo
-                      variant="symbol"
-                      tone="on-terracota"
-                      loader
-                      className="h-5 w-auto"
-                      aria-hidden="true"
-                    />
-                    preparando pedido...
-                  </>
-                ) : (
-                  'reservar via WhatsApp / Pix'
-                )}
-              </Button>
+              {isAuthenticated ? (
+                <>
+                  <p className="text-xs text-brand-cafe-muted">
+                    ao confirmar, reservamos suas peças no estoque por 24h e
+                    geramos o código do pedido para pagamento via Pix.
+                  </p>
+                  <Button
+                    className="w-full"
+                    size="lg"
+                    disabled={submitting}
+                    onClick={() => void handleReserveOrder()}
+                  >
+                    {submitting ? (
+                      <>
+                        <TremDeNoLogo
+                          variant="symbol"
+                          tone="on-terracota"
+                          loader
+                          className="h-5 w-auto"
+                          aria-hidden="true"
+                        />
+                        reservando peças...
+                      </>
+                    ) : (
+                      'reservar peças (Pix)'
+                    )}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-brand-cafe-muted">
+                    entre na sua conta para reservar as peças com segurança no
+                    estoque. sua sacola continua salva aqui!
+                  </p>
+                  <Button
+                    asChild
+                    className="w-full"
+                    size="lg"
+                    onClick={() => dispatch(setBagOpen(false))}
+                  >
+                    <Link href="/entrar?next=/">
+                      <LogIn className="h-4 w-4" aria-hidden="true" />
+                      entrar para reservar peças
+                    </Link>
+                  </Button>
+                </>
+              )}
             </div>
           </>
         )}

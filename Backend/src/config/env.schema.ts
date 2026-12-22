@@ -28,6 +28,7 @@ export const envSchema = z
       .default(DEFAULT_DATA_ENCRYPTION_KEY),
     ADMIN_EMAILS: z.string().optional().default(''),
     GOOGLE_CLIENT_ID: z.string().optional().default(''),
+    ORDER_RESERVATION_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     R2_ACCOUNT_ID: z.string().optional().default(''),
     R2_ACCESS_KEY_ID: z.string().optional().default(''),
     R2_SECRET_ACCESS_KEY: z.string().optional().default(''),

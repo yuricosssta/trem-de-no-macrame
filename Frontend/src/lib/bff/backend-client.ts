@@ -23,6 +23,10 @@ import type {
   InventoryOverviewResponse,
   StockMovement,
 } from '@/features/inventory/types/inventory.types';
+import type {
+  AdminOrdersResponse,
+  Order,
+} from '@/features/orders/types/order.types';
 
 const REQUEST_TIMEOUT_MS = 5000;
 
@@ -298,6 +302,25 @@ export async function fetchAdminInventoryMovementsServer(
   }>(`/api/v1/admin/inventory/movements?limit=${encodeURIComponent(String(limit))}`, {
     method: 'GET',
   });
+  return result.data;
+}
+
+export async function fetchMyOrdersServer(): Promise<{ items: Order[] }> {
+  const result = await executeAuthenticatedBackendRequest<{ items: Order[] }>(
+    '/api/v1/orders/me',
+    { method: 'GET' },
+  );
+  return result.data;
+}
+
+export async function fetchAdminOrdersServer(
+  limit = 100,
+): Promise<AdminOrdersResponse> {
+  const result =
+    await executeAuthenticatedBackendRequest<AdminOrdersResponse>(
+      `/api/v1/admin/orders?limit=${encodeURIComponent(String(limit))}`,
+      { method: 'GET' },
+    );
   return result.data;
 }
 
