@@ -50,11 +50,19 @@ cd Frontend && pnpm install && pnpm run dev
 ## Qualidade e Verificação
 
 ```bash
-# Backend
-cd Backend && pnpm run lint && pnpm run typecheck && pnpm run build && pnpm test
+# Guardrails + Backend + Frontend
+bash .agents/skills/verify-monorepo/scripts/verify.sh all
 
-# Frontend
+# Individualmente
+cd Backend && pnpm run lint && pnpm run typecheck && pnpm run build && pnpm test
 cd Frontend && pnpm run lint && pnpm run typecheck && pnpm run build
 ```
+
+## Configuração para Agentes de Codificação
+
+- [`AGENTS.md`](./AGENTS.md) e [`CLAUDE.md`](./CLAUDE.md) — instruções raiz do monorepo.
+- [`Backend/AGENTS.md`](./Backend/AGENTS.md) — regras inegociáveis do Backend (NestJS v11, Mongoose v9, Zod v4, EventEmitter2).
+- [`Frontend/AGENTS.md`](./Frontend/AGENTS.md) — regras inegociáveis do Frontend (Next.js 16, BFF, React Query SSR, Design System `trem de nó`, auditoria `belezura`).
+- `.agents/skills/` — skills sob demanda (`verify-monorepo`, `backend-module-scaffold`, `frontend-feature-scaffold`).
 
 > **Nota sobre auditoria de UX:** toda alteração em arquivos frontend (`.html`, `.css`, `.js`, `.tsx`, `.liquid`) deve passar pela auditoria somente-leitura da skill/subagente `belezura` antes de ser concluída, apresentando o relatório ao usuário antes de aplicar qualquer correção.

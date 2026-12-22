@@ -32,6 +32,7 @@ yarn-debug.log*
 .pnpm-debug.log*
 .eslintcache
 *.tsbuildinfo
+Frontend/cache/
 
 # OS / IDE
 .DS_Store
