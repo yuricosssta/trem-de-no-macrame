@@ -46,7 +46,7 @@ trem-de-no-macrame/
 - **Eventos de Domínio:** `@nestjs/event-emitter` (`EventEmitter2`)
 - **Storage de Mídia:** Cloudflare R2 (`R2StorageProvider` via `@aws-sdk/client-s3`) com fallback automático `NoopStorageProvider` em desenvolvimento sem credenciais.
 - **E-mail Transacional:** Resend (`ResendMailProvider` via `resend`) com fallback automático `NoopMailProvider` em desenvolvimento sem credenciais.
-- **Deploy Serverless:** Vercel (`vercel.json` + `src/serverless.ts`) compartilhando o mesmo factory NestJS (`src/app.factory.ts`) do servidor local (`src/main.ts`).
+- **Deploy Serverless:** Vercel (`vercel.json` + `api/index.js` + `src/serverless.ts`) compartilhando o mesmo factory NestJS (`src/app.factory.ts`) do servidor local (`src/main.ts`).
 
 ### Regras Inegociáveis do Backend
 1. **Isolamento de Banco:** `Services` **nunca** importam ou instanciam `Model` do Mongoose; apenas `Repositories` acessam o banco. Esta regra é reforçada automaticamente no ESLint (`no-restricted-imports` para `src/**/*.service.ts`).

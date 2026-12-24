@@ -1,19 +1,22 @@
 import express, { Express, Request, Response } from 'express';
 import { createNestApp } from 'src/app.factory';
 
-let cachedServer: Express | null = null;
+let cachedServerPromise: Promise<Express> | null = null;
 
-async function bootstrapServerless(): Promise<Express> {
-  if (cachedServer) {
-    return cachedServer;
+function bootstrapServerless(): Promise<Express> {
+  if (!cachedServerPromise) {
+    cachedServerPromise = (async () => {
+      const server = express();
+      const app = await createNestApp(server);
+      await app.init();
+      return server;
+    })().catch((error) => {
+      cachedServerPromise = null;
+      throw error;
+    });
   }
 
-  const server = express();
-  const app = await createNestApp(server);
-  await app.init();
-
-  cachedServer = server;
-  return server;
+  return cachedServerPromise;
 }
 
 export default async function handler(
@@ -21,5 +24,9 @@ export default async function handler(
   res: Response,
 ): Promise<void> {
   const server = await bootstrapServerless();
-  server(req, res);
+  await new Promise<void>((resolve) => {
+    res.once('finish', resolve);
+    res.once('close', resolve);
+    server(req, res);
+  });
 }

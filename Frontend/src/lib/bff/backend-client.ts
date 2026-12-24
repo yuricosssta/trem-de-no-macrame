@@ -29,7 +29,7 @@ import type {
 } from '@/features/orders/types/order.types';
 import type { FinanceOverviewResponse } from '@/features/finance/types/finance.types';
 
-const REQUEST_TIMEOUT_MS = 5000;
+const REQUEST_TIMEOUT_MS = 8000;
 
 export class BackendApiError extends Error {
   constructor(
@@ -111,7 +111,7 @@ export async function backendRequest<T>(
 }
 
 export async function fetchBackendJson<T>(path: string): Promise<T> {
-  return backendRequest<T>(path, { method: 'GET', timeoutMs: 3000 });
+  return backendRequest<T>(path, { method: 'GET', timeoutMs: 6000 });
 }
 
 export async function executeAuthenticatedBackendRequest<T>(
@@ -215,7 +215,7 @@ export async function fetchGoogleAuthAvailability(): Promise<{
   try {
     const config = await backendRequest<{ googleEnabled: boolean }>(
       '/api/v1/auth/config',
-      { method: 'GET', timeoutMs: 2500 },
+      { method: 'GET', timeoutMs: 6000 },
     );
     backendConfigured = config.googleEnabled;
   } catch {
