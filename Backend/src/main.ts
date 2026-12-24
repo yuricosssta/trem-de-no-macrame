@@ -9,6 +9,7 @@ async function bootstrap(): Promise<void> {
 
   await app.listen(port, '0.0.0.0');
   new Logger('Bootstrap').log(`trem de nó Backend rodando em http://localhost:${port}`);
+  console.log('Aqui você pode o que quiser');
 }
 
 void bootstrap();
