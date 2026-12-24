@@ -109,6 +109,13 @@ describe('AuthService', () => {
       expect.objectContaining({ role: 'CUSTOMER', email: 'cliente@exemplo.com' }),
     );
     expect(result.user.role).toBe('CUSTOMER');
+    expect(result.isNewUser).toBe(true);
+    expect(result.user.profileCompletion).toEqual({
+      hasBasicInfo: false,
+      hasShippingInfo: false,
+      missingForPickup: ['phone'],
+      missingForShipping: ['phone', 'cpf', 'address'],
+    });
     expect(result.accessToken).toBeTruthy();
     expect(result.refreshToken).toBeTruthy();
   });

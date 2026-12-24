@@ -1,6 +1,6 @@
 {
   "name": "trem-de-no-backend",
-  "version": "0.1.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Backend API da vitrine virtual e gestão trem de nó (NestJS + MongoDB + Zod + EventEmitter2)",
   "license": "UNLICENSED",

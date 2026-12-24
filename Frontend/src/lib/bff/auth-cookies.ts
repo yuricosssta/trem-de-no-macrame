@@ -14,7 +14,9 @@ export function getAppUrl(fallbackOrigin?: string): string {
     return configured.replace(/\/$/, '');
   }
   if (fallbackOrigin) {
-    return fallbackOrigin.replace(/\/$/, '');
+    return fallbackOrigin
+      .replace(/\/\/0\.0\.0\.0(?=[:/]|$)/, '//localhost')
+      .replace(/\/$/, '');
   }
   return 'http://localhost:3000';
 }

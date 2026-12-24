@@ -126,14 +126,22 @@ export async function GET(request: NextRequest) {
       },
     );
 
-    const defaultDestination = isInternalRole(authPayload.user.role)
-      ? '/admin'
-      : '/conta';
-    const destination =
-      nextPath &&
-      (!nextPath.startsWith('/admin') || isInternalRole(authPayload.user.role))
+    const userIsInternal = isInternalRole(authPayload.user.role);
+    const defaultDestination = userIsInternal ? '/admin' : '/conta';
+    const intendedDestination =
+      nextPath && (!nextPath.startsWith('/admin') || userIsInternal)
         ? nextPath
         : defaultDestination;
+
+    const needsOnboarding =
+      !userIsInternal &&
+      !authPayload.user.profileCompletion?.hasBasicInfo &&
+      (Boolean(authPayload.isNewUser) ||
+        intendedDestination.includes('sacola=1'));
+
+    const destination = needsOnboarding
+      ? `/conta/dados?onboarding=1&next=${encodeURIComponent(intendedDestination)}`
+      : intendedDestination;
 
     const response = NextResponse.redirect(new URL(destination, appUrl));
     clearOAuthStateCookie(response);

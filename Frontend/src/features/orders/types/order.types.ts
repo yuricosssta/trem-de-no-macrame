@@ -1,3 +1,5 @@
+import type { UserAddress } from '@/features/auth/types/auth.types';
+
 export type OrderStatus =
   | 'awaiting_payment'
   | 'paid'
@@ -36,6 +38,7 @@ export interface Order {
   customerName: string;
   customerEmail?: string;
   customerPhone?: string;
+  shippingAddress?: UserAddress;
   channel: OrderChannel;
   status: OrderStatus;
   fulfillmentMethod: FulfillmentMethod;
@@ -58,6 +61,7 @@ export interface Order {
 
 export interface AdminOrder extends Omit<Order, 'items'> {
   items: AdminOrderItem[];
+  customerCpf?: string;
   estimatedCost: number;
   estimatedMargin: number;
   createdById?: string;

@@ -1,9 +1,11 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, UserCog } from 'lucide-react';
 import { AccountNav } from '@/components/account/account-nav';
 import { MyOrdersList } from '@/components/account/my-orders-list';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { ROLE_LABELS } from '@/features/auth/types/auth.types';
 import { myOrdersQueryOptions } from '@/features/orders/queries/order.queries';
 import {
@@ -60,6 +62,31 @@ export default async function ContaPage({ searchParams }: ContaPageProps) {
           </p>
         </div>
       )}
+
+      {user.role === 'CUSTOMER' &&
+        user.profileCompletion &&
+        !user.profileCompletion.hasBasicInfo && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-border-subtle bg-surface-card p-5"
+          >
+            <div className="space-y-1">
+              <p className="text-sm font-medium lowercase text-brand-cafe">
+                adicione seu WhatsApp para agilizar suas reservas
+              </p>
+              <p className="text-xs leading-relaxed text-brand-cafe-muted">
+                com seu cadastro completo, você reserva peças direto da sacola.
+                seus dados ficam protegidos com criptografia.
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/conta/dados?onboarding=1&next=/conta">
+                <UserCog className="h-4 w-4" aria-hidden="true" />
+                completar dados
+              </Link>
+            </Button>
+          </div>
+        )}
 
       <HydrationBoundary state={dehydrate(queryClient)}>
         <MyOrdersList />

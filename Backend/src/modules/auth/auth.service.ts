@@ -46,6 +46,7 @@ import {
   ROLE_PERMISSIONS,
   USERS_REPOSITORY,
 } from 'src/modules/auth/interfaces/auth.interface';
+import { evaluateProfileCompletion } from 'src/modules/auth/utils/profile-completion.util';
 
 const JWT_ISSUER = 'trem-de-no-api';
 const JWT_AUDIENCE = 'trem-de-no-app';
@@ -143,6 +144,7 @@ export class AuthService {
       isActive: envAdmin ? true : record.isActive,
       isEnvAdmin: envAdmin,
       hasPassword: Boolean(record.passwordHash),
+      profileCompletion: evaluateProfileCompletion(record),
     };
   }
 
@@ -186,7 +188,10 @@ export class AuthService {
     };
   }
 
-  private async issueTokens(record: IUserRecord): Promise<IAuthTokensResponse> {
+  private async issueTokens(
+    record: IUserRecord,
+    options?: { isNewUser?: boolean },
+  ): Promise<IAuthTokensResponse> {
     const authUser = this.toAuthUser(record);
     const accessToken = signJwt<IJwtPayload>(
       {
@@ -227,6 +232,9 @@ export class AuthService {
       expiresIn: this.accessTtlSeconds,
       refreshExpiresIn: this.refreshTtlSeconds,
       user: authUser,
+      ...(options?.isNewUser !== undefined
+        ? { isNewUser: options.isNewUser }
+        : {}),
     };
   }
 
@@ -235,6 +243,7 @@ export class AuthService {
     const envAdmin = this.isEnvAdmin(identity.email);
 
     let record = await this.usersRepository.findByEmail(identity.email);
+    let isNewUser = false;
 
     if (record) {
       if (!record.isActive && !envAdmin) {
@@ -265,6 +274,7 @@ export class AuthService {
           : {}),
       });
     } else {
+      isNewUser = true;
       record = await this.usersRepository.createUser({
         name: identity.name,
         email: identity.email,
@@ -276,7 +286,7 @@ export class AuthService {
       });
     }
 
-    return this.issueTokens(record);
+    return this.issueTokens(record, { isNewUser });
   }
 
   async loginWithEmailPassword(

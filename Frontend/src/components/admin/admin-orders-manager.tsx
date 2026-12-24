@@ -27,7 +27,13 @@ import {
   type FulfillmentMethod,
   type OrderStatus,
 } from '@/features/orders/types/order.types';
-import { cn, formatCurrencyBRL } from '@/lib/utils';
+import {
+  cn,
+  formatCpfBR,
+  formatCurrencyBRL,
+  formatPhoneBR,
+  formatZipBR,
+} from '@/lib/utils';
 
 type OrdersTab = 'lista' | 'nova-venda';
 
@@ -638,8 +644,29 @@ export function AdminOrdersManager({ canWrite }: AdminOrdersManagerProps) {
                         </div>
                         <p className="text-sm text-brand-cafe">
                           {order.customerName}
-                          {order.customerPhone ? ` · ${order.customerPhone}` : ''}
+                          {order.customerPhone
+                            ? ` · ${formatPhoneBR(order.customerPhone)}`
+                            : ''}
+                          {order.customerCpf
+                            ? ` · CPF ${formatCpfBR(order.customerCpf)}`
+                            : ''}
                         </p>
+                        {order.shippingAddress && (
+                          <p className="text-xs leading-relaxed text-brand-cafe-muted">
+                            envio:{' '}
+                            <span className="text-brand-cafe">
+                              {order.shippingAddress.street},{' '}
+                              {order.shippingAddress.number}
+                              {order.shippingAddress.complement
+                                ? ` (${order.shippingAddress.complement})`
+                                : ''}{' '}
+                              · {order.shippingAddress.neighborhood} —{' '}
+                              {order.shippingAddress.city}/
+                              {order.shippingAddress.state} · CEP{' '}
+                              {formatZipBR(order.shippingAddress.zipCode)}
+                            </span>
+                          </p>
+                        )}
                         <p className="text-xs text-brand-cafe-muted">
                           {formatDateTimePt(order.createdAt)} ·{' '}
                           {FULFILLMENT_LABELS[order.fulfillmentMethod]}

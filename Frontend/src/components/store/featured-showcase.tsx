@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -8,12 +9,27 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { featuredCatalogQueryOptions } from '@/features/catalog/queries/catalog.queries';
 import { cn } from '@/lib/utils';
+import { useAppDispatch } from '@/store/hooks';
+import { setBagOpen } from '@/store/slices/bag.slice';
 
 export function FeaturedShowcase() {
+  const dispatch = useAppDispatch();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const categoriaParam = searchParams.get('categoria');
+  const shouldOpenBag = searchParams.get('sacola') === '1';
+
+  useEffect(() => {
+    if (!shouldOpenBag) {
+      return;
+    }
+    dispatch(setBagOpen(true));
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('sacola');
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [dispatch, pathname, router, searchParams, shouldOpenBag]);
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery(
     featuredCatalogQueryOptions(),

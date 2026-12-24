@@ -33,7 +33,15 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof BackendApiError) {
       return NextResponse.json(
-        { message: error.message },
+        {
+          message: error.message,
+          ...(error.status === 422 && error.details
+            ? {
+                code: error.details.code,
+                missingFields: error.details.missingFields,
+              }
+            : {}),
+        },
         { status: error.status },
       );
     }

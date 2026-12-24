@@ -58,6 +58,15 @@ export class OrderEntity extends Document implements ISoftDeletable {
   @Prop({ required: false, trim: true })
   customerPhone?: string;
 
+  @Prop({ type: String, default: null })
+  customerPhoneEncrypted?: string | null;
+
+  @Prop({ type: String, default: null })
+  customerCpfEncrypted?: string | null;
+
+  @Prop({ type: String, default: null })
+  shippingAddressEncrypted?: string | null;
+
   @Prop({
     required: true,
     enum: ['storefront', 'manual_admin'],

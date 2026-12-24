@@ -7,6 +7,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -26,7 +27,12 @@ import {
   IMailProvider,
   MAIL_PROVIDER,
 } from 'src/infrastructure/mail/mail-provider.interface';
-import { IAuthUser } from 'src/modules/auth/interfaces/auth.interface';
+import {
+  IAuthUser,
+  IUsersRepository,
+  USERS_REPOSITORY,
+} from 'src/modules/auth/interfaces/auth.interface';
+import { evaluateProfileCompletion } from 'src/modules/auth/utils/profile-completion.util';
 import {
   IInventoryRepository,
   INVENTORY_REPOSITORY,
@@ -64,6 +70,7 @@ function stripPrivateOrderFields(order: IAdminOrder): IOrder {
     customerName: order.customerName,
     customerEmail: order.customerEmail,
     customerPhone: order.customerPhone,
+    shippingAddress: order.shippingAddress,
     channel: order.channel,
     status: order.status,
     fulfillmentMethod: order.fulfillmentMethod,
@@ -124,6 +131,8 @@ export class OrdersService {
     private readonly ordersRepository: IOrdersRepository,
     @Inject(INVENTORY_REPOSITORY)
     private readonly inventoryRepository: IInventoryRepository,
+    @Inject(USERS_REPOSITORY)
+    private readonly usersRepository: IUsersRepository,
     private readonly inventoryService: InventoryService,
     @Inject(PAYMENT_GATEWAY)
     private readonly paymentGateway: IPaymentGateway,
@@ -227,6 +236,25 @@ export class OrdersService {
     dto: CreateStorefrontOrderDto,
     user: IAuthUser,
   ): Promise<IOrder> {
+    const profile = await this.usersRepository.findRecordById(user.id);
+    if (!profile) {
+      throw new NotFoundException('Usuário não encontrado.');
+    }
+
+    const completion = evaluateProfileCompletion(profile);
+    const missingFields =
+      dto.fulfillmentMethod === 'shipping'
+        ? completion.missingForShipping
+        : completion.missingForPickup;
+
+    if (missingFields.length > 0) {
+      throw new UnprocessableEntityException({
+        code: 'INCOMPLETE_PROFILE',
+        message: 'Complete seus dados cadastrais antes de reservar suas peças.',
+        missingFields,
+      });
+    }
+
     const { items, subtotalAmount, estimatedCost } =
       await this.resolveOrderItems(dto.items);
 
@@ -250,15 +278,19 @@ export class OrdersService {
     const charge = await this.paymentGateway.createCharge({
       orderId: code,
       amount: totalAmount,
-      customerEmail: user.email,
+      customerEmail: profile.email,
       description: `Reserva trem de nó ${code}`,
     });
 
+    const isShipping = dto.fulfillmentMethod === 'shipping';
     const created = await this.ordersRepository.createOrder({
       code,
-      customerId: user.id,
-      customerName: user.name,
-      customerEmail: user.email,
+      customerId: profile.id,
+      customerName: profile.name,
+      customerEmail: profile.email,
+      customerPhone: profile.phone ?? undefined,
+      customerCpf: isShipping ? (profile.cpf ?? undefined) : undefined,
+      shippingAddress: isShipping ? (profile.address ?? undefined) : undefined,
       channel: 'storefront',
       status: 'awaiting_payment',
       fulfillmentMethod: dto.fulfillmentMethod,

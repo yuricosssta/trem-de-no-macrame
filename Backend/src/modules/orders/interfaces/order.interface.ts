@@ -1,3 +1,5 @@
+import type { IUserAddress } from 'src/modules/auth/interfaces/auth.interface';
+
 export const ORDERS_REPOSITORY = Symbol('ORDERS_REPOSITORY');
 
 export type OrderStatus =
@@ -38,6 +40,7 @@ export interface IOrder {
   customerName: string;
   customerEmail?: string;
   customerPhone?: string;
+  shippingAddress?: IUserAddress;
   channel: OrderChannel;
   status: OrderStatus;
   fulfillmentMethod: FulfillmentMethod;
@@ -60,6 +63,7 @@ export interface IOrder {
 
 export interface IAdminOrder extends Omit<IOrder, 'items'> {
   items: IAdminOrderItem[];
+  customerCpf?: string;
   estimatedCost: number;
   estimatedMargin: number;
   createdById?: string;
@@ -92,6 +96,8 @@ export interface ICreateOrderRecord {
   customerName: string;
   customerEmail?: string;
   customerPhone?: string;
+  customerCpf?: string;
+  shippingAddress?: IUserAddress;
   channel: OrderChannel;
   status: OrderStatus;
   fulfillmentMethod: FulfillmentMethod;

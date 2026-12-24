@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -11,15 +13,18 @@ import {
   Loader2,
   Lock,
   Search,
+  Sparkles,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { userProfileQueryOptions } from '@/features/auth/queries/auth.queries';
-import type {
-  FulfillmentPreference,
-  UserProfile,
+import {
+  PROFILE_FIELD_LABELS,
+  type FulfillmentPreference,
+  type ProfileFieldKey,
+  type UserProfile,
 } from '@/features/auth/types/auth.types';
 import { cn } from '@/lib/utils';
 
@@ -96,8 +101,25 @@ const FULFILLMENT_OPTIONS: Array<{
   },
 ];
 
-function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
+interface ProfileFormProps {
+  onboarding?: boolean;
+  fromCheckout?: boolean;
+  initialFulfillment?: FulfillmentPreference;
+  nextPath?: string;
+}
+
+function ProfileEditor({
+  initialProfile,
+  onboarding = false,
+  fromCheckout = false,
+  initialFulfillment,
+  nextPath,
+}: { initialProfile: UserProfile } & ProfileFormProps) {
+  const router = useRouter();
   const queryClient = useQueryClient();
+  const isGuided = onboarding || fromCheckout;
+  const startingFulfillment =
+    initialFulfillment ?? initialProfile.preferredFulfillment;
 
   const [name, setName] = useState(initialProfile.name);
   const [phone, setPhone] = useState(
@@ -107,7 +129,7 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
     initialProfile.cpf ? formatCpfMask(initialProfile.cpf) : '',
   );
   const [preferredFulfillment, setPreferredFulfillment] =
-    useState<FulfillmentPreference>(initialProfile.preferredFulfillment);
+    useState<FulfillmentPreference>(startingFulfillment);
   const [zipCode, setZipCode] = useState(
     initialProfile.address ? formatZipMask(initialProfile.address.zipCode) : '',
   );
@@ -130,15 +152,48 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
     initialProfile.address?.zipCode?.replace(/\D/g, '') ?? '',
   );
   const [showAddressSection, setShowAddressSection] = useState<boolean>(
-    initialProfile.preferredFulfillment === 'shipping' ||
-      Boolean(initialProfile.address),
+    startingFulfillment === 'shipping' || Boolean(initialProfile.address),
   );
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
 
+  const phoneDigits = phone.replace(/\D/g, '');
   const cpfDigits = cpf.replace(/\D/g, '');
+  const zipDigits = zipCode.replace(/\D/g, '');
   const cpfInvalidInline = cpfDigits.length === 11 && !isValidCpfClient(cpfDigits);
+  const requireAddress = isGuided && preferredFulfillment === 'shipping';
+  const zipInvalid = requireAddress && zipDigits.length !== 8;
+  const streetInvalid = requireAddress && street.trim().length < 2;
+  const numberInvalid = requireAddress && number.trim().length < 1;
+  const neighborhoodInvalid =
+    requireAddress && neighborhood.trim().length < 2;
+  const cityInvalid = requireAddress && city.trim().length < 2;
+  const stateInvalid =
+    requireAddress && !/^[A-Z]{2}$/.test(stateCode.trim().toUpperCase());
+  const addressIsComplete =
+    zipDigits.length === 8 &&
+    street.trim().length >= 2 &&
+    number.trim().length >= 1 &&
+    neighborhood.trim().length >= 2 &&
+    city.trim().length >= 2 &&
+    /^[A-Z]{2}$/.test(stateCode.trim().toUpperCase());
+
+  const pendingFields: ProfileFieldKey[] = [];
+  if (name.trim().length < 2) pendingFields.push('name');
+  if (phoneDigits.length < 10) pendingFields.push('phone');
+  if (preferredFulfillment === 'shipping') {
+    if (!isValidCpfClient(cpfDigits)) pendingFields.push('cpf');
+    if (!addressIsComplete) pendingFields.push('address');
+  }
+
+  const returnToBag = Boolean(nextPath && nextPath.includes('sacola=1'));
+  const skipHref = nextPath
+    ? nextPath.replace(/([?&])sacola=1(&?)/, (_m, sep, trail) =>
+        trail ? sep : '',
+      ) || '/'
+    : '/';
+
   const addressVisible =
     preferredFulfillment === 'shipping' || showAddressSection;
 
@@ -259,6 +314,13 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
 
       queryClient.setQueryData(['users', 'me', 'profile'], data);
       await queryClient.invalidateQueries({ queryKey: ['auth', 'session'] });
+
+      if (isGuided && nextPath && pendingFields.length === 0) {
+        router.push(nextPath);
+        router.refresh();
+        return;
+      }
+
       setProfileSuccess(
         'dados atualizados e protegidos com criptografia no banco de dados.',
       );
@@ -342,6 +404,37 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
           </Badge>
         </div>
 
+        {isGuided && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-media border border-brand-oliva bg-brand-oliva/25 p-4 text-sm text-brand-cafe"
+          >
+            <Sparkles
+              className="mt-0.5 h-5 w-5 shrink-0 text-brand-terracota"
+              aria-hidden="true"
+            />
+            <div className="space-y-1">
+              <p className="font-medium lowercase">
+                {pendingFields.length > 0
+                  ? 'para concluir seu cadastro, falta preencher:'
+                  : 'tudo pronto! agora é só salvar para continuar.'}
+              </p>
+              {pendingFields.length > 0 && (
+                <p className="text-xs leading-relaxed text-brand-cafe-muted">
+                  <strong className="text-brand-cafe">
+                    {pendingFields
+                      .map((field) => PROFILE_FIELD_LABELS[field])
+                      .join(', ')}
+                  </strong>
+                  {preferredFulfillment === 'shipping'
+                    ? ' (obrigatórios para envio).'
+                    : ' (obrigatórios para retirada local).'}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
         {profileSuccess && (
           <div
             role="status"
@@ -397,14 +490,25 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
           <div className="space-y-1.5">
             <label
               htmlFor="profile-phone"
-              className="block text-sm font-medium lowercase text-brand-cafe"
+              className="flex items-center gap-2 text-sm font-medium lowercase text-brand-cafe"
             >
               telefone / WhatsApp
+              {isGuided && phoneDigits.length < 10 && (
+                <span className="text-xs font-medium text-brand-terracota">
+                  (obrigatório)
+                </span>
+              )}
             </label>
             <Input
               id="profile-phone"
               type="tel"
+              required={isGuided}
               placeholder="(31) 99999-9999"
+              className={cn(
+                isGuided &&
+                  phoneDigits.length < 10 &&
+                  'border-brand-terracota/70',
+              )}
               value={phone}
               onChange={(event) => setPhone(formatPhoneMask(event.target.value))}
             />
@@ -413,13 +517,27 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
           <div className="space-y-1.5">
             <label
               htmlFor="profile-cpf"
-              className="block text-sm font-medium lowercase text-brand-cafe"
+              className="flex items-center gap-2 text-sm font-medium lowercase text-brand-cafe"
             >
-              CPF (opcional)
+              CPF{' '}
+              {preferredFulfillment === 'shipping' ? (
+                <span className="text-xs font-medium text-brand-terracota">
+                  (obrigatório p/ envio)
+                </span>
+              ) : (
+                '(opcional)'
+              )}
             </label>
             <Input
               id="profile-cpf"
               placeholder="000.000.000-00"
+              required={isGuided && preferredFulfillment === 'shipping'}
+              className={cn(
+                isGuided &&
+                  preferredFulfillment === 'shipping' &&
+                  !isValidCpfClient(cpfDigits) &&
+                  'border-brand-terracota/70',
+              )}
               aria-invalid={cpfInvalidInline}
               aria-describedby={cpfInvalidInline ? 'profile-cpf-error' : undefined}
               value={cpf}
@@ -517,7 +635,9 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
                   <div className="flex gap-2">
                     <Input
                       id="profile-zip"
+                      required={requireAddress}
                       placeholder="36400-000"
+                      className={cn(zipInvalid && 'border-brand-terracota/70')}
                       value={zipCode}
                       onChange={(event) => {
                         const formatted = formatZipMask(event.target.value);
@@ -554,6 +674,8 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
                   </label>
                   <Input
                     id="profile-street"
+                    required={requireAddress}
+                    className={cn(streetInvalid && 'border-brand-terracota/70')}
                     value={street}
                     onChange={(event) => setStreet(event.target.value)}
                   />
@@ -576,6 +698,8 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
                   </label>
                   <Input
                     id="profile-number"
+                    required={requireAddress}
+                    className={cn(numberInvalid && 'border-brand-terracota/70')}
                     value={number}
                     onChange={(event) => setNumber(event.target.value)}
                   />
@@ -607,6 +731,10 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
                   </label>
                   <Input
                     id="profile-neighborhood"
+                    required={requireAddress}
+                    className={cn(
+                      neighborhoodInvalid && 'border-brand-terracota/70',
+                    )}
                     value={neighborhood}
                     onChange={(event) => setNeighborhood(event.target.value)}
                   />
@@ -621,6 +749,8 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
                   </label>
                   <Input
                     id="profile-city"
+                    required={requireAddress}
+                    className={cn(cityInvalid && 'border-brand-terracota/70')}
                     value={city}
                     onChange={(event) => setCity(event.target.value)}
                   />
@@ -635,8 +765,10 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
                   </label>
                   <Input
                     id="profile-state"
+                    required={requireAddress}
                     maxLength={2}
                     placeholder="MG"
+                    className={cn(stateInvalid && 'border-brand-terracota/70')}
                     value={stateCode}
                     onChange={(event) =>
                       setStateCode(event.target.value.toUpperCase())
@@ -653,21 +785,33 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
           AES-256-GCM no banco de dados.
         </p>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {isGuided && (
+            <Button asChild type="button" variant="ghost">
+              <Link href={skipHref}>deixar para depois</Link>
+            </Button>
+          )}
           <Button type="submit" disabled={savingProfile}>
             {savingProfile && (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             )}
-            {savingProfile ? 'salvando...' : 'salvar dados cadastrais'}
+            {savingProfile
+              ? 'salvando...'
+              : returnToBag
+                ? 'salvar e voltar para a sacola'
+                : onboarding
+                  ? 'concluir cadastro'
+                  : 'salvar dados cadastrais'}
           </Button>
         </div>
       </form>
 
-      {initialProfile.role === 'CUSTOMER' ? (
-        <form
-          onSubmit={handleSavePassword}
-          className="space-y-5 rounded-card border border-border-subtle bg-surface-white p-6 sm:p-8"
-        >
+      {!isGuided &&
+        (initialProfile.role === 'CUSTOMER' ? (
+          <form
+            onSubmit={handleSavePassword}
+            className="space-y-5 rounded-card border border-border-subtle bg-surface-white p-6 sm:p-8"
+          >
           <div className="flex items-start gap-3">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-surface-card text-brand-terracota">
               <KeyRound className="h-5 w-5" aria-hidden="true" />
@@ -795,12 +939,12 @@ function ProfileEditor({ initialProfile }: { initialProfile: UserProfile }) {
             </div>
           </div>
         </div>
-      )}
+        ))}
     </div>
   );
 }
 
-export function ProfileForm() {
+export function ProfileForm(props: ProfileFormProps = {}) {
   const { data, isLoading, error } = useQuery(userProfileQueryOptions());
 
   if (isLoading) {
@@ -860,5 +1004,5 @@ export function ProfileForm() {
     );
   }
 
-  return <ProfileEditor key={data.updatedAt} initialProfile={data} />;
+  return <ProfileEditor key={data.updatedAt} initialProfile={data} {...props} />;
 }

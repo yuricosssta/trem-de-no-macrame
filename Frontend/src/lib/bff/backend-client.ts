@@ -35,6 +35,7 @@ export class BackendApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'BackendApiError';
@@ -88,10 +89,10 @@ export async function backendRequest<T>(
 
     if (!response.ok) {
       let message = `Erro ao comunicar com o servidor (${response.status}).`;
+      let details: Record<string, unknown> | undefined;
       try {
-        const errorBody = (await response.json()) as {
-          message?: string | string[];
-        };
+        const errorBody = (await response.json()) as Record<string, unknown>;
+        details = errorBody;
         if (Array.isArray(errorBody.message)) {
           message = errorBody.message.join(' ');
         } else if (typeof errorBody.message === 'string') {
@@ -100,7 +101,7 @@ export async function backendRequest<T>(
       } catch {
         // mantém mensagem padrão
       }
-      throw new BackendApiError(response.status, message);
+      throw new BackendApiError(response.status, message, details);
     }
 
     return (await response.json()) as T;

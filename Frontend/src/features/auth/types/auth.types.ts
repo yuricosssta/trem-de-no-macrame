@@ -31,6 +31,22 @@ export type FulfillmentPreference =
   | 'pickup_congonhas'
   | 'shipping';
 
+export type ProfileFieldKey = 'name' | 'phone' | 'cpf' | 'address';
+
+export const PROFILE_FIELD_LABELS: Record<ProfileFieldKey, string> = {
+  name: 'nome completo',
+  phone: 'WhatsApp',
+  cpf: 'CPF',
+  address: 'endereço completo',
+};
+
+export interface ProfileCompletion {
+  hasBasicInfo: boolean;
+  hasShippingInfo: boolean;
+  missingForPickup: ProfileFieldKey[];
+  missingForShipping: ProfileFieldKey[];
+}
+
 export interface UserAddress {
   zipCode: string;
   street: string;
@@ -51,6 +67,7 @@ export interface AuthUser {
   isActive: boolean;
   isEnvAdmin: boolean;
   hasPassword: boolean;
+  profileCompletion?: ProfileCompletion;
 }
 
 export interface UserProfile {
@@ -92,6 +109,7 @@ export interface AuthTokensPayload {
   expiresIn: number;
   refreshExpiresIn: number;
   user: AuthUser;
+  isNewUser?: boolean;
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {

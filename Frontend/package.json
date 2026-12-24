@@ -1,6 +1,6 @@
 {
   "name": "trem-de-no-frontend",
-  "version": "0.1.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Vitrine virtual e painel de gestão trem de nó (Next.js App Router + Tailwind v4 + Shadcn UI + React Query + Redux Toolkit)",
   "scripts": {

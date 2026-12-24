@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -13,6 +14,7 @@ import {
   RotateCcw,
   ShoppingBag,
   Trash2,
+  UserCog,
 } from 'lucide-react';
 import { TremDeNoLogo } from '@/components/brand/TremDeNoLogo';
 import { Button } from '@/components/ui/button';
@@ -24,6 +26,10 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { authSessionQueryOptions } from '@/features/auth/queries/auth.queries';
+import {
+  PROFILE_FIELD_LABELS,
+  type ProfileFieldKey,
+} from '@/features/auth/types/auth.types';
 import type { Order } from '@/features/orders/types/order.types';
 import { cn, formatCurrencyBRL } from '@/lib/utils';
 import { buildWhatsappUrl } from '@/lib/whatsapp';
@@ -77,12 +83,22 @@ function formatDateTimePt(iso?: string): string {
 
 export function BagDrawer() {
   const dispatch = useAppDispatch();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { items, isOpen } = useAppSelector((state) => state.bag);
   const fulfillment = useAppSelector((state) => state.preferences.fulfillment);
 
   const { data: session } = useQuery(authSessionQueryOptions());
   const isAuthenticated = Boolean(session?.authenticated && session.user);
+  const missingProfileFields: ProfileFieldKey[] =
+    isAuthenticated && session?.user?.profileCompletion
+      ? fulfillment === 'shipping'
+        ? session.user.profileCompletion.missingForShipping
+        : session.user.profileCompletion.missingForPickup
+      : [];
+  const hasIncompleteProfile =
+    isAuthenticated && missingProfileFields.length > 0;
+  const completeProfileHref = `/conta/dados?motivo=reserva&entrega=${fulfillment}&next=${encodeURIComponent('/?sacola=1')}`;
 
   const [submitting, setSubmitting] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -179,7 +195,15 @@ export function BagDrawer() {
       const body = (await response.json()) as {
         order?: Order;
         message?: string;
+        code?: string;
       };
+
+      if (response.status === 422 && body.code === 'INCOMPLETE_PROFILE') {
+        await queryClient.invalidateQueries({ queryKey: ['auth', 'session'] });
+        dispatch(setBagOpen(false));
+        router.push(completeProfileHref);
+        return;
+      }
 
       if (!response.ok || !body.order) {
         setOrderError(
@@ -484,33 +508,70 @@ export function BagDrawer() {
               )}
 
               {isAuthenticated ? (
-                <>
-                  <p className="text-xs text-brand-cafe-muted">
-                    ao confirmar, reservamos suas peças no estoque por 24h e
-                    geramos o código do pedido para pagamento via Pix.
-                  </p>
-                  <Button
-                    className="w-full"
-                    size="lg"
-                    disabled={submitting}
-                    onClick={() => void handleReserveOrder()}
-                  >
-                    {submitting ? (
-                      <>
-                        <TremDeNoLogo
-                          variant="symbol"
-                          tone="on-terracota"
-                          loader
-                          className="h-5 w-auto"
-                          aria-hidden="true"
-                        />
-                        reservando peças...
-                      </>
-                    ) : (
-                      'reservar peças (Pix)'
-                    )}
-                  </Button>
-                </>
+                hasIncompleteProfile ? (
+                  <>
+                    <div
+                      role="status"
+                      className="space-y-1.5 rounded-media border border-brand-terracota/50 bg-surface-white p-3.5 text-xs text-brand-cafe"
+                    >
+                      <p className="font-medium lowercase">
+                        falta pouco para reservar suas peças
+                      </p>
+                      <p className="leading-relaxed text-brand-cafe-muted">
+                        para{' '}
+                        {fulfillment === 'shipping'
+                          ? 'envio'
+                          : 'retirada local'}
+                        , complete:{' '}
+                        <strong className="text-brand-cafe">
+                          {missingProfileFields
+                            .map((field) => PROFILE_FIELD_LABELS[field])
+                            .join(', ')}
+                        </strong>
+                        . sua sacola continua salva aqui!
+                      </p>
+                    </div>
+                    <Button
+                      asChild
+                      className="w-full"
+                      size="lg"
+                      onClick={() => dispatch(setBagOpen(false))}
+                    >
+                      <Link href={completeProfileHref}>
+                        <UserCog className="h-4 w-4" aria-hidden="true" />
+                        completar cadastro para reservar
+                      </Link>
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs text-brand-cafe-muted">
+                      ao confirmar, reservamos suas peças no estoque por 24h e
+                      geramos o código do pedido para pagamento via Pix.
+                    </p>
+                    <Button
+                      className="w-full"
+                      size="lg"
+                      disabled={submitting}
+                      onClick={() => void handleReserveOrder()}
+                    >
+                      {submitting ? (
+                        <>
+                          <TremDeNoLogo
+                            variant="symbol"
+                            tone="on-terracota"
+                            loader
+                            className="h-5 w-auto"
+                            aria-hidden="true"
+                          />
+                          reservando peças...
+                        </>
+                      ) : (
+                        'reservar peças (Pix)'
+                      )}
+                    </Button>
+                  </>
+                )
               ) : (
                 <>
                   <p className="text-xs text-brand-cafe-muted">
@@ -523,7 +584,9 @@ export function BagDrawer() {
                     size="lg"
                     onClick={() => dispatch(setBagOpen(false))}
                   >
-                    <Link href="/entrar?next=/">
+                    <Link
+                      href={`/entrar?next=${encodeURIComponent('/?sacola=1')}`}
+                    >
                       <LogIn className="h-4 w-4" aria-hidden="true" />
                       entrar para reservar peças
                     </Link>

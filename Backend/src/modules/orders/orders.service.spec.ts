@@ -2,12 +2,17 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { IPaymentGateway } from 'src/common/interfaces/payment-gateway.interface';
 import { IMailProvider } from 'src/infrastructure/mail/mail-provider.interface';
-import { IAuthUser } from 'src/modules/auth/interfaces/auth.interface';
+import {
+  IAuthUser,
+  IUserRecord,
+  IUsersRepository,
+} from 'src/modules/auth/interfaces/auth.interface';
 import {
   IInventoryProductSnapshot,
   IInventoryRepository,
@@ -64,6 +69,29 @@ const PRODUCT: IInventoryProductSnapshot = {
   ],
 };
 
+const CUSTOMER_RECORD_COMPLETE: IUserRecord = {
+  id: 'cust-1',
+  name: 'Ana Cliente',
+  email: 'ana@exemplo.com',
+  role: 'CUSTOMER',
+  isActive: true,
+  tokenVersion: 0,
+  preferredFulfillment: 'pickup_lafaiete',
+  phone: '31999998888',
+  cpf: '52998224725',
+  address: {
+    zipCode: '36400000',
+    street: 'Rua das Flores',
+    number: '123',
+    complement: 'Apto 2',
+    neighborhood: 'Centro',
+    city: 'Conselheiro Lafaiete',
+    state: 'MG',
+  },
+  createdAt: new Date('2026-12-22T18:00:00.000Z'),
+  updatedAt: new Date('2026-12-22T18:00:00.000Z'),
+};
+
 function createHarness() {
   const ordersRepo: jest.Mocked<IOrdersRepository> = {
     createOrder: jest.fn().mockImplementation(async (input) => ({
@@ -92,6 +120,18 @@ function createHarness() {
       createdAt: '2026-12-22T18:00:00.000Z',
     })),
     findMovements: jest.fn().mockResolvedValue([]),
+  };
+
+  const usersRepo: jest.Mocked<IUsersRepository> = {
+    findRecordById: jest.fn().mockResolvedValue(CUSTOMER_RECORD_COMPLETE),
+    findByEmail: jest.fn(),
+    findByGoogleId: jest.fn(),
+    findByPasswordResetTokenHash: jest.fn(),
+    findAllInternal: jest.fn(),
+    createUser: jest.fn(),
+    updateUser: jest.fn(),
+    softDeactivate: jest.fn(),
+    reactivate: jest.fn(),
   };
 
   const eventEmitter = {
@@ -125,6 +165,7 @@ function createHarness() {
   const service = new OrdersService(
     ordersRepo,
     inventoryRepo,
+    usersRepo,
     inventoryService,
     paymentGateway,
     mailProvider,
@@ -136,6 +177,7 @@ function createHarness() {
     service,
     ordersRepo,
     inventoryRepo,
+    usersRepo,
     paymentGateway,
     eventEmitter,
   };
@@ -157,7 +199,9 @@ describe('OrdersService', () => {
 
     expect(order.status).toBe('awaiting_payment');
     expect(order.totalAmount).toBe(230);
+    expect(order.customerPhone).toBe('31999998888');
     expect('estimatedCost' in order).toBe(false);
+    expect('customerCpf' in order).toBe(false);
     expect('unitCost' in order.items[0]).toBe(false);
     expect(inventoryRepo.applyStockChange).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -168,6 +212,83 @@ describe('OrdersService', () => {
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       'order.created',
       expect.objectContaining({ orderCode: order.code }),
+    );
+  });
+
+  it('retorna 422 INCOMPLETE_PROFILE quando faltam dados para retirada ou envio', async () => {
+    const { service, usersRepo, ordersRepo } = createHarness();
+
+    usersRepo.findRecordById.mockResolvedValueOnce({
+      ...CUSTOMER_RECORD_COMPLETE,
+      phone: null,
+      cpf: null,
+      address: null,
+    });
+    await expect(
+      service.createStorefrontOrder(
+        {
+          fulfillmentMethod: 'pickup_lafaiete',
+          items: [
+            { productId: PRODUCT.id, variantSku: 'CASCATA-CRU', quantity: 1 },
+          ],
+        },
+        CUSTOMER,
+      ),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    // Retirada funciona apenas com nome + WhatsApp
+    usersRepo.findRecordById.mockResolvedValueOnce({
+      ...CUSTOMER_RECORD_COMPLETE,
+      cpf: null,
+      address: null,
+    });
+    const pickupOrder = await service.createStorefrontOrder(
+      {
+        fulfillmentMethod: 'pickup_congonhas',
+        items: [
+          { productId: PRODUCT.id, variantSku: 'CASCATA-CRU', quantity: 1 },
+        ],
+      },
+      CUSTOMER,
+    );
+    expect(pickupOrder.status).toBe('awaiting_payment');
+
+    // Envio exige CPF + endereço
+    usersRepo.findRecordById.mockResolvedValueOnce({
+      ...CUSTOMER_RECORD_COMPLETE,
+      cpf: null,
+      address: null,
+    });
+    await expect(
+      service.createStorefrontOrder(
+        {
+          fulfillmentMethod: 'shipping',
+          items: [
+            { productId: PRODUCT.id, variantSku: 'CASCATA-CRU', quantity: 1 },
+          ],
+        },
+        CUSTOMER,
+      ),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    // Envio completo copia CPF e endereço para persistência criptografada (sem vazar CPF no IOrder público)
+    usersRepo.findRecordById.mockResolvedValueOnce(CUSTOMER_RECORD_COMPLETE);
+    const shippingOrder = await service.createStorefrontOrder(
+      {
+        fulfillmentMethod: 'shipping',
+        items: [
+          { productId: PRODUCT.id, variantSku: 'CASCATA-CRU', quantity: 1 },
+        ],
+      },
+      CUSTOMER,
+    );
+    expect(shippingOrder.shippingAddress?.city).toBe('Conselheiro Lafaiete');
+    expect('customerCpf' in shippingOrder).toBe(false);
+    expect(ordersRepo.createOrder).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        customerCpf: '52998224725',
+        shippingAddress: CUSTOMER_RECORD_COMPLETE.address,
+      }),
     );
   });
 

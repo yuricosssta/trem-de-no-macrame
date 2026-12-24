@@ -4,11 +4,19 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, QueryFilter } from 'mongoose';
 import { BaseRepository } from 'src/common/repositories/base.repository';
+import {
+  decryptField,
+  decryptJson,
+  encryptField,
+  encryptJson,
+} from 'src/common/utils/crypto.util';
 import { toObjectId } from 'src/common/utils/object-id.util';
 import { Precision } from 'src/common/utils/precision.util';
+import type { IUserAddress } from 'src/modules/auth/interfaces/auth.interface';
 import {
   IAdminOrder,
   ICreateOrderRecord,
@@ -22,14 +30,48 @@ import { OrderEntity } from 'src/modules/orders/schemas/order.schema';
 const DB_UNAVAILABLE_MESSAGE =
   'Banco de dados indisponível. Configure MONGODB_URI para registrar e consultar pedidos.';
 
-function toPublicOrder(doc: OrderEntity): IOrder {
+function safeDecryptPhone(
+  doc: OrderEntity,
+  encryptionKey: string,
+): string | undefined {
+  if (doc.customerPhoneEncrypted && encryptionKey) {
+    return decryptField(doc.customerPhoneEncrypted, encryptionKey);
+  }
+  return doc.customerPhone;
+}
+
+function safeDecryptAddress(
+  doc: OrderEntity,
+  encryptionKey: string,
+): IUserAddress | undefined {
+  if (doc.shippingAddressEncrypted && encryptionKey) {
+    return decryptJson<IUserAddress>(
+      doc.shippingAddressEncrypted,
+      encryptionKey,
+    );
+  }
+  return undefined;
+}
+
+function safeDecryptCpf(
+  doc: OrderEntity,
+  encryptionKey: string,
+): string | undefined {
+  if (doc.customerCpfEncrypted && encryptionKey) {
+    return decryptField(doc.customerCpfEncrypted, encryptionKey);
+  }
+  return undefined;
+}
+
+function toPublicOrder(doc: OrderEntity, encryptionKey: string): IOrder {
   return {
     id: String(doc._id),
     code: doc.code,
     customerId: doc.customerId,
     customerName: doc.customerName,
     customerEmail: doc.customerEmail,
-    customerPhone: doc.customerPhone,
+    customerPhone: safeDecryptPhone(doc, encryptionKey),
+    shippingAddress: safeDecryptAddress(doc, encryptionKey),
     channel: doc.channel,
     status: doc.status,
     fulfillmentMethod: doc.fulfillmentMethod,
@@ -61,10 +103,11 @@ function toPublicOrder(doc: OrderEntity): IOrder {
   };
 }
 
-function toAdminOrder(doc: OrderEntity): IAdminOrder {
-  const pub = toPublicOrder(doc);
+function toAdminOrder(doc: OrderEntity, encryptionKey: string): IAdminOrder {
+  const pub = toPublicOrder(doc, encryptionKey);
   return {
     ...pub,
+    customerCpf: safeDecryptCpf(doc, encryptionKey),
     items: (doc.items ?? []).map((item) => ({
       productId: item.productId,
       productSlug: item.productSlug,
@@ -89,8 +132,14 @@ export class OrdersMongoRepository
   extends BaseRepository<OrderEntity>
   implements IOrdersRepository
 {
-  constructor(@InjectModel(OrderEntity.name) model: Model<OrderEntity>) {
+  private readonly encryptionKey: string;
+
+  constructor(
+    @InjectModel(OrderEntity.name) model: Model<OrderEntity>,
+    configService: ConfigService,
+  ) {
     super(model);
+    this.encryptionKey = configService.get<string>('DATA_ENCRYPTION_KEY') ?? '';
   }
 
   private assertConnected(): void {
@@ -101,11 +150,29 @@ export class OrdersMongoRepository
 
   async createOrder(input: ICreateOrderRecord): Promise<IAdminOrder> {
     this.assertConnected();
+    const {
+      customerPhone,
+      customerCpf,
+      shippingAddress,
+      ...rest
+    } = input;
+
     const created = await this.model.create({
-      ...input,
+      ...rest,
+      customerPhoneEncrypted:
+        customerPhone && customerPhone.trim().length > 0
+          ? encryptField(customerPhone.trim(), this.encryptionKey)
+          : null,
+      customerCpfEncrypted:
+        customerCpf && customerCpf.trim().length > 0
+          ? encryptField(customerCpf.trim(), this.encryptionKey)
+          : null,
+      shippingAddressEncrypted: shippingAddress
+        ? encryptJson(shippingAddress, this.encryptionKey)
+        : null,
       isActive: true,
     });
-    return toAdminOrder(created);
+    return toAdminOrder(created, this.encryptionKey);
   }
 
   async findPublicById(id: string): Promise<IOrder | null> {
@@ -114,14 +181,14 @@ export class OrdersMongoRepository
     const doc = await this.model
       .findOne({ _id: objectId, isActive: true } as QueryFilter<OrderEntity>)
       .exec();
-    return doc ? toPublicOrder(doc) : null;
+    return doc ? toPublicOrder(doc, this.encryptionKey) : null;
   }
 
   async findAdminById(id: string): Promise<IAdminOrder | null> {
     this.assertConnected();
     const objectId = toObjectId(id);
     const doc = await this.model.findById(objectId).exec();
-    return doc ? toAdminOrder(doc) : null;
+    return doc ? toAdminOrder(doc, this.encryptionKey) : null;
   }
 
   async findByCustomerId(customerId: string): Promise<IOrder[]> {
@@ -131,7 +198,7 @@ export class OrdersMongoRepository
       .sort({ createdAt: -1 })
       .limit(50)
       .exec();
-    return docs.map(toPublicOrder);
+    return docs.map((doc) => toPublicOrder(doc, this.encryptionKey));
   }
 
   async findAllAdmin(query: IOrderAdminQuery): Promise<IAdminOrder[]> {
@@ -149,7 +216,7 @@ export class OrdersMongoRepository
       .sort({ createdAt: -1 })
       .limit(limit)
       .exec();
-    return docs.map(toAdminOrder);
+    return docs.map((doc) => toAdminOrder(doc, this.encryptionKey));
   }
 
   async findExpiredReservations(now: Date): Promise<IAdminOrder[]> {
@@ -162,7 +229,7 @@ export class OrdersMongoRepository
       } as QueryFilter<OrderEntity>)
       .sort({ reservedUntil: 1 })
       .exec();
-    return docs.map(toAdminOrder);
+    return docs.map((doc) => toAdminOrder(doc, this.encryptionKey));
   }
 
   async updateOrder(
@@ -177,7 +244,7 @@ export class OrdersMongoRepository
     if (!updated) {
       throw new NotFoundException('Pedido não encontrado.');
     }
-    return toAdminOrder(updated);
+    return toAdminOrder(updated, this.encryptionKey);
   }
 }
 

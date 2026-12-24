@@ -21,7 +21,7 @@ import {
   ORDER_STATUS_LABELS,
   type Order,
 } from '@/features/orders/types/order.types';
-import { formatCurrencyBRL } from '@/lib/utils';
+import { formatCurrencyBRL, formatZipBR } from '@/lib/utils';
 import { buildWhatsappUrl } from '@/lib/whatsapp';
 
 function formatDateTimePt(iso?: string): string {
@@ -221,6 +221,23 @@ export function MyOrdersList() {
                     </li>
                   ))}
                 </ul>
+
+                {order.shippingAddress && (
+                  <p className="text-xs leading-relaxed text-brand-cafe-muted">
+                    entrega em:{' '}
+                    <span className="text-brand-cafe">
+                      {order.shippingAddress.street},{' '}
+                      {order.shippingAddress.number}
+                      {order.shippingAddress.complement
+                        ? ` (${order.shippingAddress.complement})`
+                        : ''}{' '}
+                      · {order.shippingAddress.neighborhood} —{' '}
+                      {order.shippingAddress.city}/
+                      {order.shippingAddress.state} · CEP{' '}
+                      {formatZipBR(order.shippingAddress.zipCode)}
+                    </span>
+                  </p>
+                )}
 
                 {order.status === 'awaiting_payment' && order.reservedUntil && (
                   <p className="text-xs text-brand-terracota">

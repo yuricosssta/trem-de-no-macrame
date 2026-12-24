@@ -69,6 +69,15 @@ export type FulfillmentPreference =
   | 'pickup_congonhas'
   | 'shipping';
 
+export type ProfileFieldKey = 'name' | 'phone' | 'cpf' | 'address';
+
+export interface IProfileCompletion {
+  hasBasicInfo: boolean;
+  hasShippingInfo: boolean;
+  missingForPickup: ProfileFieldKey[];
+  missingForShipping: ProfileFieldKey[];
+}
+
 export const USERS_REPOSITORY = Symbol('USERS_REPOSITORY');
 export const GOOGLE_TOKEN_VERIFIER = Symbol('GOOGLE_TOKEN_VERIFIER');
 
@@ -92,6 +101,7 @@ export interface IAuthUser {
   isActive: boolean;
   isEnvAdmin: boolean;
   hasPassword: boolean;
+  profileCompletion?: IProfileCompletion;
 }
 
 export interface IUserProfile {
@@ -196,6 +206,7 @@ export interface IAuthTokensResponse {
   expiresIn: number;
   refreshExpiresIn: number;
   user: IAuthUser;
+  isNewUser?: boolean;
 }
 
 export interface IGoogleIdentity {
