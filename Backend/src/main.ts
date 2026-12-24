@@ -1,9 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createNestApp } from 'src/app.factory';
+import { NestFactory } from '@nestjs/core';
+import { configureNestApp } from 'src/app.factory';
+import { AppModule } from 'src/app.module';
 
 async function bootstrap(): Promise<void> {
-  const app = await createNestApp();
+  const app = configureNestApp(await NestFactory.create(AppModule.register()));
   const config = app.get(ConfigService);
   const port = config.get<number>('PORT') ?? 3001;
 
