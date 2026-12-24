@@ -82,6 +82,7 @@ export interface UserProfile {
   phone: string | null;
   cpf: string | null;
   address: UserAddress | null;
+  profileCompletion?: ProfileCompletion;
   updatedAt: string;
 }
 

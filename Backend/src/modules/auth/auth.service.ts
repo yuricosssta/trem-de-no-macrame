@@ -163,6 +163,7 @@ export class AuthService {
       phone: record.phone,
       cpf: record.cpf,
       address: record.address,
+      profileCompletion: evaluateProfileCompletion(record),
       updatedAt: record.updatedAt.toISOString(),
     };
   }

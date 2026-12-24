@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  Loader2,
   LogIn,
   Minus,
   Plus,
@@ -88,7 +89,17 @@ export function BagDrawer() {
   const { items, isOpen } = useAppSelector((state) => state.bag);
   const fulfillment = useAppSelector((state) => state.preferences.fulfillment);
 
-  const { data: session } = useQuery(authSessionQueryOptions());
+  const {
+    data: session,
+    refetch: refetchSession,
+    isFetching: isSessionFetching,
+  } = useQuery(authSessionQueryOptions());
+
+  useEffect(() => {
+    if (isOpen) {
+      void refetchSession();
+    }
+  }, [isOpen, refetchSession]);
   const isAuthenticated = Boolean(session?.authenticated && session.user);
   const missingProfileFields: ProfileFieldKey[] =
     isAuthenticated && session?.user?.profileCompletion
@@ -508,7 +519,19 @@ export function BagDrawer() {
               )}
 
               {isAuthenticated ? (
-                hasIncompleteProfile ? (
+                hasIncompleteProfile && isSessionFetching ? (
+                  <Button
+                    type="button"
+                    className="w-full"
+                    size="lg"
+                    disabled
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    verificando seus dados...
+                  </Button>
+                ) : hasIncompleteProfile ? (
                   <>
                     <div
                       role="status"

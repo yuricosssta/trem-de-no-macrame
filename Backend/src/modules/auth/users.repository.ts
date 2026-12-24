@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   ServiceUnavailableException,
@@ -33,6 +34,7 @@ export class UsersMongoRepository
   extends BaseRepository<UserEntity>
   implements IUsersRepository
 {
+  private readonly logger = new Logger(UsersMongoRepository.name);
   private readonly encryptionKey: string;
 
   constructor(
@@ -49,19 +51,49 @@ export class UsersMongoRepository
     }
   }
 
+  private safeDecryptField(
+    encrypted: string,
+    fieldName: string,
+    userId: string,
+  ): string | null {
+    try {
+      return decryptField(encrypted, this.encryptionKey);
+    } catch {
+      this.logger.warn(
+        `Falha ao descriptografar ${fieldName} do usuário ${userId} — verifique se DATA_ENCRYPTION_KEY foi alterada.`,
+      );
+      return null;
+    }
+  }
+
+  private safeDecryptAddress(
+    encrypted: string,
+    userId: string,
+  ): IUserAddress | null {
+    try {
+      return decryptJson<IUserAddress>(encrypted, this.encryptionKey);
+    } catch {
+      this.logger.warn(
+        `Falha ao descriptografar address do usuário ${userId} — verifique se DATA_ENCRYPTION_KEY foi alterada.`,
+      );
+      return null;
+    }
+  }
+
   private mapEntityToRecord(entity: UserEntity): IUserRecord {
+    const userId = String(entity._id);
     const phone = entity.phoneEncrypted
-      ? decryptField(entity.phoneEncrypted, this.encryptionKey)
+      ? this.safeDecryptField(entity.phoneEncrypted, 'phone', userId)
       : null;
     const cpf = entity.cpfEncrypted
-      ? decryptField(entity.cpfEncrypted, this.encryptionKey)
+      ? this.safeDecryptField(entity.cpfEncrypted, 'cpf', userId)
       : null;
     const address = entity.addressEncrypted
-      ? decryptJson<IUserAddress>(entity.addressEncrypted, this.encryptionKey)
+      ? this.safeDecryptAddress(entity.addressEncrypted, userId)
       : null;
 
     return {
-      id: String(entity._id),
+      id: userId,
       name: entity.name,
       email: entity.email,
       googleId: entity.googleId,
@@ -224,7 +256,7 @@ export class UsersMongoRepository
     if (input.incrementTokenVersion) updateDoc.$inc = { tokenVersion: 1 };
 
     const updated = await this.model
-      .findByIdAndUpdate(objectId, updateDoc, { new: true })
+      .findByIdAndUpdate(objectId, updateDoc, { returnDocument: 'after' })
       .exec();
 
     if (!updated) {
@@ -247,7 +279,7 @@ export class UsersMongoRepository
           $inc: { tokenVersion: 1 },
           $unset: { refreshTokenHash: 1, refreshTokenExpiresAt: 1 },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
 

@@ -116,6 +116,7 @@ export interface IUserProfile {
   phone: string | null;
   cpf: string | null;
   address: IUserAddress | null;
+  profileCompletion?: IProfileCompletion;
   updatedAt: string;
 }
 

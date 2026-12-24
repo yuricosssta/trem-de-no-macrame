@@ -36,7 +36,9 @@ export async function GET() {
       { method: 'GET' },
     );
 
-    const response = NextResponse.json(result.data);
+    const response = NextResponse.json(result.data, {
+      headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+    });
     if (result.refreshedTokens) {
       setAuthCookies(response, result.refreshedTokens);
     }
@@ -83,7 +85,9 @@ export async function PATCH(request: Request) {
       },
     );
 
-    const response = NextResponse.json(result.data);
+    const response = NextResponse.json(result.data, {
+      headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+    });
     if (result.refreshedTokens) {
       setAuthCookies(response, result.refreshedTokens);
     }
