@@ -1,5 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AdminCatalogController } from 'src/modules/catalog/admin-catalog.controller';
 import { CatalogController } from 'src/modules/catalog/catalog.controller';
 import {
   CatalogFallbackRepository,
@@ -7,6 +8,14 @@ import {
 } from 'src/modules/catalog/catalog.repository';
 import { CatalogService } from 'src/modules/catalog/catalog.service';
 import { CATALOG_REPOSITORY } from 'src/modules/catalog/interfaces/catalog.interface';
+import {
+  CategoryEntity,
+  CategorySchema,
+} from 'src/modules/catalog/schemas/category.schema';
+import {
+  CollectionEntity,
+  CollectionSchema,
+} from 'src/modules/catalog/schemas/collection.schema';
 import {
   ProductEntity,
   ProductSchema,
@@ -18,7 +27,7 @@ export class CatalogModule {
     if (!withDatabase) {
       return {
         module: CatalogModule,
-        controllers: [CatalogController],
+        controllers: [CatalogController, AdminCatalogController],
         providers: [
           CatalogService,
           {
@@ -35,9 +44,11 @@ export class CatalogModule {
       imports: [
         MongooseModule.forFeature([
           { name: ProductEntity.name, schema: ProductSchema },
+          { name: CategoryEntity.name, schema: CategorySchema },
+          { name: CollectionEntity.name, schema: CollectionSchema },
         ]),
       ],
-      controllers: [CatalogController],
+      controllers: [CatalogController, AdminCatalogController],
       providers: [
         CatalogService,
         {

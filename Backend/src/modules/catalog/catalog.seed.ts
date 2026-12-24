@@ -6,28 +6,40 @@ import {
 
 export const SEED_CATEGORIES: ICatalogCategory[] = [
   {
+    id: 'seed-cat-decoracao',
     slug: 'decoracao',
     label: 'decoração',
     description: 'cachepôs, painéis e detalhes que trazem calma pra casa.',
+    sortOrder: 1,
+    isActive: true,
   },
   {
+    id: 'seed-cat-mesa-posta',
     slug: 'mesa-posta',
     label: 'mesa posta',
     description: 'porta-guardanapos e kits pensados para receber com afeto.',
+    sortOrder: 2,
+    isActive: true,
   },
   {
+    id: 'seed-cat-bolsas',
     slug: 'bolsas',
     label: 'bolsas',
     description: 'peças solares e autorais feitas nó por nó.',
+    sortOrder: 3,
+    isActive: true,
   },
 ];
 
 export const SEED_COLLECTIONS: ICatalogCollection[] = [
   {
+    id: 'seed-col-primeiros-nos',
     slug: 'primeiros-nos',
     label: 'primeiros nós',
     description:
       'a primeira coleção da trem de nó — texturas naturais inspiradas no encontro entre Minas e a Bahia.',
+    isFeatured: true,
+    isActive: true,
   },
 ];
 
@@ -49,6 +61,7 @@ export const SEED_PRODUCTS: ICatalogProduct[] = [
     isStartingPrice: false,
     dimensions: '26 x 18 cm (com franja inferior de 6 cm)',
     materials: ['barbante 24 fios', 'botão magnético', 'alça de algodão'],
+    images: [],
     swatches: [{ key: 'cru', label: 'cru' }],
     variants: [
       {
@@ -84,6 +97,7 @@ export const SEED_PRODUCTS: ICatalogProduct[] = [
     isStartingPrice: false,
     dimensions: '62 x 18 cm da base à ponta da franja; 74 cm com fio',
     materials: ['barbante 24 fios', 'argola de madeira natural'],
+    images: [],
     swatches: [
       { key: 'terracota', label: 'terracota' },
       { key: 'bege', label: 'bege' },
@@ -140,6 +154,7 @@ export const SEED_PRODUCTS: ICatalogProduct[] = [
     composition: 'kits com 4, 6 ou 8 unidades',
     dimensions: '14 x 8 cm com argola de madeira (4,5 cm diâmetro)',
     materials: ['barbante 24 fios', 'argola de madeira'],
+    images: [],
     swatches: [
       { key: 'cru', label: 'cru' },
       { key: 'salvia', label: 'verde hortelã' },

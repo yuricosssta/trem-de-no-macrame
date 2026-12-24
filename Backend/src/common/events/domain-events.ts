@@ -4,6 +4,7 @@ export const DOMAIN_EVENTS = {
   ORDER_CANCELLED: 'order.cancelled',
   STOCK_DEDUCTED: 'stock.deducted',
   FINANCE_ENTRY_RECORDED: 'finance.entry.recorded',
+  USER_INVITED: 'user.invited',
 } as const;
 
 export type DomainEventName = (typeof DOMAIN_EVENTS)[keyof typeof DOMAIN_EVENTS];
@@ -16,6 +17,16 @@ export interface IOrderEventItem {
   unitCost: number;
 }
 
+export interface IOrderCreatedEvent {
+  orderId: string;
+  orderCode: string;
+  channel: 'storefront' | 'manual_admin';
+  totalAmount: number;
+  items: IOrderEventItem[];
+  reservedUntil?: string;
+  createdAt: string;
+}
+
 export interface IOrderPaidEvent {
   orderId: string;
   channel: 'storefront' | 'manual_admin';
@@ -23,6 +34,17 @@ export interface IOrderPaidEvent {
   totalAmount: number;
   items: IOrderEventItem[];
   paidAt: string;
+}
+
+export interface IOrderCancelledEvent {
+  orderId: string;
+  reason: string;
+  items: Array<{
+    productId: string;
+    variantSku: string;
+    quantity: number;
+  }>;
+  cancelledAt: string;
 }
 
 export interface IStockDeductedEvent {
@@ -41,4 +63,13 @@ export interface IFinanceEntryRecordedEvent {
   estimatedCost: number;
   netMargin: number;
   recordedAt: string;
+}
+
+export interface IUserInvitedEvent {
+  userId: string;
+  email: string;
+  role: 'ADMIN' | 'CATALOG' | 'SALES' | 'FINANCE';
+  invitedBy: string;
+  promotedFromCustomer: boolean;
+  occurredAt: string;
 }

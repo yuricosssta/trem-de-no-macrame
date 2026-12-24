@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -8,42 +9,49 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { featuredCatalogQueryOptions } from '@/features/catalog/queries/catalog.queries';
 import { cn } from '@/lib/utils';
-
-type CategoryFilter = 'todos' | 'decoracao' | 'mesa-posta' | 'bolsas';
-
-const VALID_CATEGORIES = new Set<CategoryFilter>([
-  'todos',
-  'decoracao',
-  'mesa-posta',
-  'bolsas',
-]);
-
-const FILTER_OPTIONS: Array<{ slug: CategoryFilter; label: string }> = [
-  { slug: 'todos', label: 'todos' },
-  { slug: 'decoracao', label: 'decoração' },
-  { slug: 'mesa-posta', label: 'mesa posta' },
-  { slug: 'bolsas', label: 'bolsas' },
-];
+import { useAppDispatch } from '@/store/hooks';
+import { setBagOpen } from '@/store/slices/bag.slice';
 
 export function FeaturedShowcase() {
+  const dispatch = useAppDispatch();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const categoriaParam = searchParams.get('categoria') as CategoryFilter | null;
-  const selectedCategory: CategoryFilter =
-    categoriaParam && VALID_CATEGORIES.has(categoriaParam)
-      ? categoriaParam
-      : 'todos';
+  const categoriaParam = searchParams.get('categoria');
+  const shouldOpenBag = searchParams.get('sacola') === '1';
 
-  function handleCategoryChange(next: CategoryFilter) {
-    const nextUrl =
-      next === 'todos' ? pathname : `${pathname}?categoria=${next}`;
-    router.replace(nextUrl, { scroll: false });
-  }
+  useEffect(() => {
+    if (!shouldOpenBag) {
+      return;
+    }
+    dispatch(setBagOpen(true));
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('sacola');
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [dispatch, pathname, router, searchParams, shouldOpenBag]);
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery(
     featuredCatalogQueryOptions(),
   );
+
+  const filterOptions: Array<{ slug: string; label: string }> = [
+    { slug: 'todos', label: 'todos' },
+    ...(data?.categories ?? []).map((category) => ({
+      slug: category.slug,
+      label: category.label,
+    })),
+  ];
+
+  const validSlugs = new Set(filterOptions.map((option) => option.slug));
+  const selectedCategory =
+    categoriaParam && validSlugs.has(categoriaParam) ? categoriaParam : 'todos';
+
+  function handleCategoryChange(next: string) {
+    const nextUrl =
+      next === 'todos' ? pathname : `${pathname}?categoria=${encodeURIComponent(next)}`;
+    router.replace(nextUrl, { scroll: false });
+  }
 
   const visibleItems =
     data?.items.filter((item) =>
@@ -76,7 +84,7 @@ export function FeaturedShowcase() {
           aria-label="filtrar por ambiente"
           className="flex flex-wrap items-center gap-2"
         >
-          {FILTER_OPTIONS.map((option) => {
+          {filterOptions.map((option) => {
             const active = selectedCategory === option.slug;
             return (
               <button
@@ -103,7 +111,7 @@ export function FeaturedShowcase() {
           {[1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="rounded-card border border-border-subtle bg-surface-white p-4 space-y-4"
+              className="space-y-4 rounded-card border border-border-subtle bg-surface-white p-4"
             >
               <Skeleton className="aspect-[4/5] w-full" />
               <Skeleton className="h-5 w-2/3" />
@@ -113,7 +121,7 @@ export function FeaturedShowcase() {
           ))}
         </div>
       ) : isError ? (
-        <div className="rounded-card border border-border-subtle bg-surface-white p-8 text-center space-y-3">
+        <div className="space-y-3 rounded-card border border-border-subtle bg-surface-white p-8 text-center">
           <p className="font-display text-xl lowercase text-brand-cafe">
             não conseguimos carregar a vitrine agora
           </p>
@@ -133,7 +141,7 @@ export function FeaturedShowcase() {
           </Button>
         </div>
       ) : visibleItems.length === 0 ? (
-        <div className="rounded-card border border-border-subtle bg-surface-white p-8 text-center space-y-3">
+        <div className="space-y-3 rounded-card border border-border-subtle bg-surface-white p-8 text-center">
           <p className="font-display text-xl lowercase text-brand-cafe">
             nenhuma peça nessa categoria ainda
           </p>

@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
+import { json } from 'express';
 import type { Express } from 'express';
 import { AppModule } from 'src/app.module';
 
@@ -14,6 +15,8 @@ export async function createNestApp(
         new ExpressAdapter(expressInstance),
       )
     : await NestFactory.create(AppModule.register());
+
+  app.use(json({ limit: '10mb' }));
 
   const config = app.get(ConfigService);
   const corsOrigin = config.get<string>('CORS_ORIGIN') || 'http://localhost:3000';
