@@ -24,9 +24,12 @@ import {
   PROFILE_FIELD_LABELS,
   type FulfillmentPreference,
   type ProfileFieldKey,
+  type SessionResponse,
   type UserProfile,
 } from '@/features/auth/types/auth.types';
 import { cn } from '@/lib/utils';
+import { useAppDispatch } from '@/store/hooks';
+import { setFulfillmentPreference } from '@/store/slices/preferences.slice';
 
 function formatPhoneMask(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 11);
@@ -117,6 +120,7 @@ function ProfileEditor({
 }: { initialProfile: UserProfile } & ProfileFormProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
   const isGuided = onboarding || fromCheckout;
   const startingFulfillment =
     initialFulfillment ?? initialProfile.preferredFulfillment;
@@ -313,6 +317,22 @@ function ProfileEditor({
       }
 
       queryClient.setQueryData(['users', 'me', 'profile'], data);
+      queryClient.setQueryData<SessionResponse>(
+        ['auth', 'session'],
+        (current) =>
+          current?.authenticated && current.user
+            ? {
+                ...current,
+                user: {
+                  ...current.user,
+                  name: data.name,
+                  profileCompletion:
+                    data.profileCompletion ?? current.user.profileCompletion,
+                },
+              }
+            : current,
+      );
+      dispatch(setFulfillmentPreference(preferredFulfillment));
       await queryClient.invalidateQueries({ queryKey: ['auth', 'session'] });
 
       if (isGuided && nextPath && pendingFields.length === 0) {

@@ -23,7 +23,10 @@ export async function GET() {
         authenticated: true,
         user: result.data.user,
       },
-      { status: 200 },
+      {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+      },
     );
 
     if (result.refreshedTokens) {
@@ -37,7 +40,10 @@ export async function GET() {
         authenticated: false,
         user: null,
       },
-      { status: 200 },
+      {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+      },
     );
 
     if (error instanceof BackendApiError && error.status === 401) {

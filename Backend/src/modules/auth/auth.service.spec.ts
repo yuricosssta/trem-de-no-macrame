@@ -327,4 +327,26 @@ describe('AuthService', () => {
       service.resetPassword('token-expirado-1234567890', 'NovaSenha123!'),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('retorna profileCompletion atualizado ao salvar WhatsApp em updateMyProfile', async () => {
+    const { service, usersRepo } = createTestHarness();
+    usersRepo.updateUser.mockResolvedValue({
+      ...BASE_USER,
+      phone: '31999998888',
+      preferredFulfillment: 'pickup_lafaiete',
+    });
+
+    const profile = await service.updateMyProfile(BASE_USER.id, {
+      phone: '31999998888',
+      preferredFulfillment: 'pickup_lafaiete',
+    });
+
+    expect(profile.phone).toBe('31999998888');
+    expect(profile.profileCompletion).toEqual({
+      hasBasicInfo: true,
+      hasShippingInfo: false,
+      missingForPickup: [],
+      missingForShipping: ['cpf', 'address'],
+    });
+  });
 });
