@@ -69,10 +69,10 @@ const ADMIN_ITEMS: AdminNavItem[] = [
     permission: 'orders:write',
   },
   {
-    href: '/admin#financeiro',
+    href: '/admin/financeiro',
     label: 'financeiro',
     icon: Wallet,
-    exact: false,
+    exact: true,
     permission: 'finance:read',
   },
   {

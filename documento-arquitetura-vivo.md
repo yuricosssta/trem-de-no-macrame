@@ -142,7 +142,7 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 - **Users & RBAC (`IAuthUser`, `IUserRecord`):** papéis `ADMIN`, `CATALOG`, `SALES`, `FINANCE` e `CUSTOMER` (implementado em `src/modules/auth/`). Autenticação via Google OAuth (PKCE) e e-mail/senha apenas para clientes, com cookies `HttpOnly` gerenciados pelo BFF.
 - **Orders (`orders` — implementado em `src/modules/orders/`):** `status` (`awaiting_payment`, `paid`, `preparing`, `ready_for_pickup`, `shipped`, `delivered`, `cancelled`), `channel` (`storefront`, `manual_admin`), `fulfillmentMethod` (`pickup_lafaiete`, `pickup_congonhas`, `shipping`), `paymentMethod` (`pix_manual`, `future_gateway`), validade de reserva configurável (`ORDER_RESERVATION_HOURS=24`). Reservas da vitrine exigem cliente autenticado, calculam preço/custo autoritativos no servidor via `Precision`, nunca expõem `unitCost` na API do cliente e integram com `InventoryModule` (`reserveStockForOrder`, `order.paid`, `order.cancelled`) e `FinanceEventsListener`.
 - **StockMovements (`stock_movements` — implementado em `src/modules/inventory/`):** trilha imutável append-only de entradas (`inbound`), saídas manuais (`manual_out`), ajustes (`adjustment`), reservas (`reservation`), liberações (`release`) e baixas por venda (`sale_deduction`) usando `Precision`. Cada variante em `products` mantém `currentStock` e `reservedStock`. `InventoryEventsListener` reage a `order.paid` e `order.cancelled`.
-- **FinanceEntries (próxima fase):** receitas, custos de material, taxas futuras e margens calculadas com `Precision`.
+- **FinanceEntries (`finance_entries` — implementado em `src/modules/finance/`):** receitas automáticas idempotentes via `FinanceEventsListener` (`@OnEvent('order.paid')`), lançamentos manuais de despesas/receitas extras, estorno lógico (soft delete) para lançamentos manuais e DRE simplificada com `Precision` (receita bruta, custo estimado de peças, despesas operacionais, taxas, lucro líquido e margem %).
 
 ---
 
@@ -158,8 +158,8 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 
 ### Route Groups
 - `src/app/(store)/` — vitrine pública (`/`), detalhes de peça (`/produto/[slug]`), página institucional (`/sobre`), autenticação (`/entrar`, `/esqueci-senha`, `/redefinir-senha`) e área do cliente (`/conta`, `/conta/dados`).
-- `src/app/(admin)/` — painel administrativo (`/admin`, `/admin/produtos`, `/admin/estoque`, `/admin/pedidos`, `/admin/usuarios`) protegido por RBAC para gestão de catálogo, estoque, vendas manuais, financeiro e usuários internos.
-- `src/app/api/` — camada BFF (`health`, `catalog/featured`, `catalog/products/[slug]`, `orders/*`, `auth/*`, `users/me/*`, `admin/users/*`, `admin/catalog/*`, `admin/inventory/*`, `admin/orders/*`, `cep/[cep]`).
+- `src/app/(admin)/` — painel administrativo (`/admin`, `/admin/produtos`, `/admin/estoque`, `/admin/pedidos`, `/admin/financeiro`, `/admin/usuarios`) protegido por RBAC para gestão de catálogo, estoque, vendas manuais, financeiro e usuários internos.
+- `src/app/api/` — camada BFF (`health`, `catalog/featured`, `catalog/products/[slug]`, `orders/*`, `auth/*`, `users/me/*`, `admin/users/*`, `admin/catalog/*`, `admin/inventory/*`, `admin/orders/*`, `admin/finance/*`, `cep/[cep]`).
 
 ### Regras Inegociáveis de UI/UX & BFF
 1. **Sem cores genéricas nem hex estáticos em `.tsx`:** proibido usar `#hex` ou utilitários `gray-*`, `slate-*`, `zinc-*` em componentes React. Todo estilo vem dos tokens semânticos em `src/app/globals.css`.

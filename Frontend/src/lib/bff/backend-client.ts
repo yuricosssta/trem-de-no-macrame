@@ -27,6 +27,7 @@ import type {
   AdminOrdersResponse,
   Order,
 } from '@/features/orders/types/order.types';
+import type { FinanceOverviewResponse } from '@/features/finance/types/finance.types';
 
 const REQUEST_TIMEOUT_MS = 5000;
 
@@ -319,6 +320,15 @@ export async function fetchAdminOrdersServer(
   const result =
     await executeAuthenticatedBackendRequest<AdminOrdersResponse>(
       `/api/v1/admin/orders?limit=${encodeURIComponent(String(limit))}`,
+      { method: 'GET' },
+    );
+  return result.data;
+}
+
+export async function fetchAdminFinanceOverviewServer(): Promise<FinanceOverviewResponse> {
+  const result =
+    await executeAuthenticatedBackendRequest<FinanceOverviewResponse>(
+      '/api/v1/admin/finance/overview?limit=150',
       { method: 'GET' },
     );
   return result.data;
