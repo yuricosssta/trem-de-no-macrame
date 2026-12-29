@@ -11,6 +11,7 @@ export interface BagItem {
   quantity: number;
   maxStock: number;
   isUnique: boolean;
+  imageUrl?: string;
 }
 
 export interface BagState {

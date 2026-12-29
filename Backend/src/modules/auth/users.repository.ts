@@ -18,6 +18,7 @@ import {
 import { toObjectId } from 'src/common/utils/object-id.util';
 import {
   ICreateUserRecordInput,
+  IFindUserOptions,
   INTERNAL_ROLES,
   IUpdateUserRecordInput,
   IUserAddress,
@@ -80,17 +81,23 @@ export class UsersMongoRepository
     }
   }
 
-  private mapEntityToRecord(entity: UserEntity): IUserRecord {
+  private mapEntityToRecord(
+    entity: UserEntity,
+    decryptSensitive = true,
+  ): IUserRecord {
     const userId = String(entity._id);
-    const phone = entity.phoneEncrypted
-      ? this.safeDecryptField(entity.phoneEncrypted, 'phone', userId)
-      : null;
-    const cpf = entity.cpfEncrypted
-      ? this.safeDecryptField(entity.cpfEncrypted, 'cpf', userId)
-      : null;
-    const address = entity.addressEncrypted
-      ? this.safeDecryptAddress(entity.addressEncrypted, userId)
-      : null;
+    const phone =
+      decryptSensitive && entity.phoneEncrypted
+        ? this.safeDecryptField(entity.phoneEncrypted, 'phone', userId)
+        : null;
+    const cpf =
+      decryptSensitive && entity.cpfEncrypted
+        ? this.safeDecryptField(entity.cpfEncrypted, 'cpf', userId)
+        : null;
+    const address =
+      decryptSensitive && entity.addressEncrypted
+        ? this.safeDecryptAddress(entity.addressEncrypted, userId)
+        : null;
 
     return {
       id: userId,
@@ -117,11 +124,19 @@ export class UsersMongoRepository
     };
   }
 
-  async findRecordById(id: string): Promise<IUserRecord | null> {
+  async findRecordById(
+    id: string,
+    options?: IFindUserOptions,
+  ): Promise<IUserRecord | null> {
     this.assertConnected();
+    const decryptSensitive = options?.decryptSensitive ?? true;
     const objectId = toObjectId(id);
-    const doc = await this.model.findById(objectId).exec();
-    return doc ? this.mapEntityToRecord(doc) : null;
+    const query = this.model.findById(objectId);
+    if (!decryptSensitive) {
+      query.select('-phoneEncrypted -cpfEncrypted -addressEncrypted');
+    }
+    const doc = await query.exec();
+    return doc ? this.mapEntityToRecord(doc, decryptSensitive) : null;
   }
 
   async findByEmail(email: string): Promise<IUserRecord | null> {

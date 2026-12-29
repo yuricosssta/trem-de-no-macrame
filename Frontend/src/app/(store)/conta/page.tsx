@@ -75,8 +75,8 @@ export default async function ContaPage({ searchParams }: ContaPageProps) {
                 adicione seu WhatsApp para agilizar suas reservas
               </p>
               <p className="text-xs leading-relaxed text-brand-cafe-muted">
-                com seu cadastro completo, você reserva peças direto da sacola.
-                seus dados ficam protegidos com criptografia.
+                com seu cadastro completo, você revisa e reserva peças com ainda
+                mais agilidade. seus dados ficam protegidos com criptografia.
               </p>
             </div>
             <Button asChild variant="outline" size="sm">

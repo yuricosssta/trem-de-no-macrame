@@ -130,6 +130,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
         unitPrice: matchingVariant.price,
         maxStock: matchingVariant.currentStock,
         isUnique: product.variationType === 'unique',
+        imageUrl: activeImage?.url,
       }),
     );
     setLiveMessage(

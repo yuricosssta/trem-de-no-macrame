@@ -131,7 +131,10 @@ export class AuthService {
     return (INTERNAL_ROLES as readonly string[]).includes(role);
   }
 
-  private toAuthUser(record: IUserRecord): IAuthUser {
+  private toAuthUser(
+    record: IUserRecord,
+    includeProfileCompletion = true,
+  ): IAuthUser {
     const envAdmin = this.isEnvAdmin(record.email);
     const effectiveRole = envAdmin ? 'ADMIN' : record.role;
     return {
@@ -144,7 +147,9 @@ export class AuthService {
       isActive: envAdmin ? true : record.isActive,
       isEnvAdmin: envAdmin,
       hasPassword: Boolean(record.passwordHash),
-      profileCompletion: evaluateProfileCompletion(record),
+      ...(includeProfileCompletion
+        ? { profileCompletion: evaluateProfileCompletion(record) }
+        : {}),
     };
   }
 
@@ -394,7 +399,9 @@ export class AuthService {
       throw new UnauthorizedException('Token de acesso inválido.');
     }
 
-    const record = await this.usersRepository.findRecordById(payload.sub);
+    const record = await this.usersRepository.findRecordById(payload.sub, {
+      decryptSensitive: false,
+    });
     if (!record) {
       throw new UnauthorizedException('Usuário não encontrado.');
     }
@@ -408,7 +415,21 @@ export class AuthService {
       throw new UnauthorizedException('Sessão revogada. Entre novamente.');
     }
 
-    return this.toAuthUser(record);
+    return this.toAuthUser(record, false);
+  }
+
+  async getCurrentUser(userId: string): Promise<IAuthUser> {
+    const record = await this.usersRepository.findRecordById(userId);
+    if (!record) {
+      throw new UnauthorizedException('Usuário não encontrado.');
+    }
+
+    const envAdmin = this.isEnvAdmin(record.email);
+    if (!record.isActive && !envAdmin) {
+      throw new UnauthorizedException('Conta inativa.');
+    }
+
+    return this.toAuthUser(record, true);
   }
 
   async requestPasswordReset(email: string): Promise<{ message: string }> {
