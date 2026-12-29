@@ -40,6 +40,7 @@ function ProductDetailContent({ product }: { product: CatalogProduct }) {
   );
   const [selectedImageKey, setSelectedImageKey] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState(false);
+  const [liveMessage, setLiveMessage] = useState('');
 
   const kitSizes = Array.from(
     new Set(
@@ -117,10 +118,18 @@ function ProductDetailContent({ product }: { product: CatalogProduct }) {
   function handleAdd() {
     if (!matchingVariant || !isAvailable) return;
     if (isUniqueAlreadyInBag) {
+      setLiveMessage(
+        `${product.typeLabel} ${product.name} já está na sua sacola.`,
+      );
       dispatch(setBagOpen(true));
       return;
     }
-    if (inBagQty >= matchingVariant.currentStock) return;
+    if (inBagQty >= matchingVariant.currentStock) {
+      setLiveMessage(
+        `limite máximo em estoque atingido para ${product.typeLabel} ${product.name}.`,
+      );
+      return;
+    }
 
     dispatch(
       addToBag({
@@ -133,7 +142,11 @@ function ProductDetailContent({ product }: { product: CatalogProduct }) {
         unitPrice: matchingVariant.price,
         maxStock: matchingVariant.currentStock,
         isUnique: product.variationType === 'unique',
+        imageUrl: activeImage?.url,
       }),
+    );
+    setLiveMessage(
+      `${product.typeLabel} ${product.name} (${matchingVariant.colorLabel}) adicionado à sacola (${inBagQty + 1} na sacola).`,
     );
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1200);
@@ -376,6 +389,9 @@ function ProductDetailContent({ product }: { product: CatalogProduct }) {
               </>
             )}
           </Button>
+          <p className="sr-only" role="status" aria-live="polite">
+            {liveMessage}
+          </p>
 
           <div className="space-y-4 rounded-media border border-border-subtle bg-surface-card p-5">
             <h2 className="font-display text-lg font-normal lowercase text-brand-cafe">

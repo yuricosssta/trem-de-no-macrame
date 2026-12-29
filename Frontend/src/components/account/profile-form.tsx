@@ -27,82 +27,29 @@ import {
   type SessionResponse,
   type UserProfile,
 } from '@/features/auth/types/auth.types';
+import {
+  FULFILLMENT_OPTIONS,
+  formatCpfMask,
+  formatPhoneMask,
+  formatZipMask,
+  isAddressCompleteClient,
+  isValidCpfClient,
+  sanitizeStateCode,
+} from '@/features/auth/utils/profile-form.utils';
 import { cn } from '@/lib/utils';
 import { useAppDispatch } from '@/store/hooks';
 import { setFulfillmentPreference } from '@/store/slices/preferences.slice';
 
-function formatPhoneMask(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-  if (digits.length <= 10) {
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-  }
-  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
-}
-
-function formatCpfMask(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 3) return digits;
-  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
-  if (digits.length <= 9) {
-    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
-  }
-  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
-}
-
-function formatZipMask(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 5) return digits;
-  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
-}
-
-function isValidCpfClient(raw: string): boolean {
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) {
-    return false;
-  }
-
-  let sumFirst = 0;
-  for (let i = 0; i < 9; i += 1) {
-    sumFirst += Number(digits[i]) * (10 - i);
-  }
-  const remFirst = (sumFirst * 10) % 11;
-  const checkFirst = remFirst === 10 ? 0 : remFirst;
-  if (checkFirst !== Number(digits[9])) {
-    return false;
-  }
-
-  let sumSecond = 0;
-  for (let i = 0; i < 10; i += 1) {
-    sumSecond += Number(digits[i]) * (11 - i);
-  }
-  const remSecond = (sumSecond * 10) % 11;
-  const checkSecond = remSecond === 10 ? 0 : remSecond;
-  return checkSecond === Number(digits[10]);
-}
-
-const FULFILLMENT_OPTIONS: Array<{
-  value: FulfillmentPreference;
-  label: string;
-  helper: string;
-}> = [
-  {
-    value: 'pickup_lafaiete',
-    label: 'retirada em Conselheiro Lafaiete',
-    helper: 'combinamos horário e ponto pelo WhatsApp.',
-  },
-  {
-    value: 'pickup_congonhas',
-    label: 'retirada em Congonhas',
-    helper: 'ideal para quem está pela região.',
-  },
-  {
-    value: 'shipping',
-    label: 'envio pelos Correios / transportadora',
-    helper: 'usaremos seu endereço abaixo como referência.',
-  },
-];
+type ProfileFormFieldKey =
+  | 'name'
+  | 'phone'
+  | 'cpf'
+  | 'zip'
+  | 'street'
+  | 'number'
+  | 'neighborhood'
+  | 'city'
+  | 'state';
 
 interface ProfileFormProps {
   onboarding?: boolean;
@@ -159,29 +106,108 @@ function ProfileEditor({
     startingFulfillment === 'shipping' || Boolean(initialProfile.address),
   );
   const [savingProfile, setSavingProfile] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const [touchedFields, setTouchedFields] = useState<
+    Partial<Record<ProfileFormFieldKey, boolean>>
+  >({});
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
 
   const phoneDigits = phone.replace(/\D/g, '');
   const cpfDigits = cpf.replace(/\D/g, '');
   const zipDigits = zipCode.replace(/\D/g, '');
+  const hasAnyAddressField = [
+    zipCode,
+    street,
+    number,
+    complement,
+    neighborhood,
+    city,
+    stateCode,
+  ].some((value) => value.trim().length > 0);
   const cpfInvalidInline = cpfDigits.length === 11 && !isValidCpfClient(cpfDigits);
   const requireAddress = isGuided && preferredFulfillment === 'shipping';
-  const zipInvalid = requireAddress && zipDigits.length !== 8;
-  const streetInvalid = requireAddress && street.trim().length < 2;
-  const numberInvalid = requireAddress && number.trim().length < 1;
-  const neighborhoodInvalid =
-    requireAddress && neighborhood.trim().length < 2;
-  const cityInvalid = requireAddress && city.trim().length < 2;
-  const stateInvalid =
-    requireAddress && !/^[A-Z]{2}$/.test(stateCode.trim().toUpperCase());
-  const addressIsComplete =
-    zipDigits.length === 8 &&
-    street.trim().length >= 2 &&
-    number.trim().length >= 1 &&
-    neighborhood.trim().length >= 2 &&
-    city.trim().length >= 2 &&
-    /^[A-Z]{2}$/.test(stateCode.trim().toUpperCase());
+  const requireAddressFields = requireAddress || hasAnyAddressField;
+  const showInvalid = (field: ProfileFormFieldKey, isInvalid: boolean) =>
+    isInvalid && Boolean(touchedFields[field] || attemptedSubmit);
+  const markTouched = (field: ProfileFormFieldKey) => {
+    setTouchedFields((current) =>
+      current[field] ? current : { ...current, [field]: true },
+    );
+  };
+  const nameInvalid = showInvalid('name', name.trim().length < 2);
+  const nameError = nameInvalid ? 'informe seu nome completo.' : null;
+  const phoneInvalid = showInvalid(
+    'phone',
+    (isGuided && phoneDigits.length < 10) ||
+      (phoneDigits.length > 0 && phoneDigits.length < 10),
+  );
+  const phoneError = phoneInvalid
+    ? 'informe um telefone/WhatsApp com DDD.'
+    : null;
+  const cpfIsInvalid =
+    (cpfDigits.length > 0 && !isValidCpfClient(cpfDigits)) ||
+    (isGuided &&
+      preferredFulfillment === 'shipping' &&
+      !isValidCpfClient(cpfDigits));
+  const cpfRequiredInvalid =
+    cpfInvalidInline || showInvalid('cpf', cpfIsInvalid);
+  const cpfError = cpfRequiredInvalid
+    ? cpfDigits.length === 0
+      ? 'informe seu CPF para envio.'
+      : 'CPF inválido — confira os 11 dígitos digitados.'
+    : null;
+  const zipInvalid = showInvalid(
+    'zip',
+    requireAddressFields && zipDigits.length !== 8,
+  );
+  const zipError = zipInvalid ? 'informe um CEP com 8 dígitos.' : null;
+  const streetInvalid = showInvalid(
+    'street',
+    requireAddressFields && street.trim().length < 2,
+  );
+  const streetError = streetInvalid ? 'informe a rua ou avenida.' : null;
+  const numberInvalid = showInvalid(
+    'number',
+    requireAddressFields && number.trim().length < 1,
+  );
+  const numberError = numberInvalid ? 'informe o número.' : null;
+  const neighborhoodInvalid = showInvalid(
+    'neighborhood',
+    requireAddressFields && neighborhood.trim().length < 2,
+  );
+  const neighborhoodError = neighborhoodInvalid ? 'informe o bairro.' : null;
+  const cityInvalid = showInvalid(
+    'city',
+    requireAddressFields && city.trim().length < 2,
+  );
+  const cityError = cityInvalid ? 'informe a cidade.' : null;
+  const stateInvalid = showInvalid(
+    'state',
+    requireAddressFields && !/^[A-Z]{2}$/.test(stateCode.trim().toUpperCase()),
+  );
+  const stateError = stateInvalid ? 'informe a UF com 2 letras.' : null;
+
+  function focusFirstInvalidProfileField(orderedIds: string[]) {
+    const targetId = orderedIds[0];
+    if (!targetId) return;
+    window.requestAnimationFrame(() => {
+      const element = document.getElementById(targetId);
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        element.focus();
+      }
+    });
+  }
+  const addressIsComplete = isAddressCompleteClient({
+    zipCode,
+    street,
+    number,
+    neighborhood,
+    city,
+    state: stateCode,
+  });
 
   const pendingFields: ProfileFieldKey[] = [];
   if (name.trim().length < 2) pendingFields.push('name');
@@ -201,12 +227,38 @@ function ProfileEditor({
   const addressVisible =
     preferredFulfillment === 'shipping' || showAddressSection;
 
+  const [hasPassword, setHasPassword] = useState(initialProfile.hasPassword);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordTouched, setPasswordTouched] = useState<{
+    current?: boolean;
+    new?: boolean;
+    confirm?: boolean;
+  }>({});
+  const [passwordAttemptedSubmit, setPasswordAttemptedSubmit] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+
+  const currentPasswordError =
+    hasPassword &&
+    !currentPassword.trim() &&
+    (passwordTouched.current || passwordAttemptedSubmit)
+      ? 'informe sua senha atual para alterá-la.'
+      : null;
+  const newPasswordError =
+    newPassword.length < 8 &&
+    (passwordTouched.new || passwordAttemptedSubmit)
+      ? 'a nova senha deve ter pelo menos 8 caracteres.'
+      : null;
+  const confirmPasswordError =
+    (confirmPassword.length === 0 || newPassword !== confirmPassword) &&
+    (passwordTouched.confirm || passwordAttemptedSubmit)
+      ? confirmPassword.length === 0
+        ? 'repita a nova senha para confirmar.'
+        : 'as senhas digitadas não coincidem.'
+      : null;
 
   async function handleCepLookup(cepOverride?: string) {
     const cleanCep = (cepOverride ?? zipCode).replace(/\D/g, '');
@@ -238,7 +290,7 @@ function ProfileEditor({
       if (data.street) setStreet(data.street);
       if (data.neighborhood) setNeighborhood(data.neighborhood);
       if (data.city) setCity(data.city);
-      if (data.state) setStateCode(data.state);
+      if (data.state) setStateCode(sanitizeStateCode(data.state));
       setCepNotice('endereço preenchido a partir do CEP.');
     } catch {
       setCepNotice('erro ao consultar o CEP. preencha manualmente.');
@@ -249,41 +301,86 @@ function ProfileEditor({
 
   async function handleSaveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setAttemptedSubmit(true);
     setProfileError(null);
     setProfileSuccess(null);
+
+    const invalidIds: string[] = [];
+    if (name.trim().length < 2) invalidIds.push('profile-name');
+    if (
+      (isGuided && phoneDigits.length < 10) ||
+      (phoneDigits.length > 0 && phoneDigits.length < 10)
+    ) {
+      invalidIds.push('profile-phone');
+    }
+    if (cpfIsInvalid) {
+      invalidIds.push('profile-cpf');
+    }
+
+    if (invalidIds.includes('profile-name')) {
+      setProfileError('informe seu nome completo antes de salvar.');
+      focusFirstInvalidProfileField(invalidIds);
+      return;
+    }
+
+    if (invalidIds.includes('profile-phone')) {
+      setProfileError('informe um telefone/WhatsApp válido com DDD.');
+      focusFirstInvalidProfileField(invalidIds);
+      return;
+    }
 
     if (cpfDigits.length > 0 && !isValidCpfClient(cpfDigits)) {
       setProfileError(
         'CPF inválido. confira os 11 dígitos ou deixe o campo em branco.',
       );
+      focusFirstInvalidProfileField(invalidIds);
       return;
     }
 
-    const hasAnyAddressField = [
-      zipCode,
-      street,
-      number,
-      complement,
-      neighborhood,
-      city,
-      stateCode,
-    ].some((value) => value.trim().length > 0);
-
-    if (
-      hasAnyAddressField &&
-      (!zipCode.replace(/\D/g, '') ||
-        !street.trim() ||
-        !number.trim() ||
-        !neighborhood.trim() ||
-        !city.trim() ||
-        !stateCode.trim())
-    ) {
-      setProfileError(
-        'para salvar o endereço, preencha CEP, rua, número, bairro, cidade e UF.',
-      );
+    if (cpfIsInvalid) {
+      setProfileError('informe um CPF válido para envio.');
+      focusFirstInvalidProfileField(invalidIds);
       return;
     }
 
+    if (hasAnyAddressField || requireAddress) {
+      const missingAddressFields: string[] = [];
+      if (zipCode.replace(/\D/g, '').length !== 8) {
+        missingAddressFields.push('CEP');
+        invalidIds.push('profile-zip');
+      }
+      if (street.trim().length < 2) {
+        missingAddressFields.push('rua');
+        invalidIds.push('profile-street');
+      }
+      if (number.trim().length < 1) {
+        missingAddressFields.push('número');
+        invalidIds.push('profile-number');
+      }
+      if (neighborhood.trim().length < 2) {
+        missingAddressFields.push('bairro');
+        invalidIds.push('profile-neighborhood');
+      }
+      if (city.trim().length < 2) {
+        missingAddressFields.push('cidade');
+        invalidIds.push('profile-city');
+      }
+      if (!/^[A-Z]{2}$/.test(stateCode.trim().toUpperCase())) {
+        missingAddressFields.push('UF');
+        invalidIds.push('profile-state');
+      }
+
+      if (missingAddressFields.length > 0) {
+        setShowAddressSection(true);
+        setProfileError(
+          `para salvar o endereço, falta preencher: ${missingAddressFields.join(', ')}.`,
+        );
+        focusFirstInvalidProfileField(invalidIds);
+        return;
+      }
+    }
+
+    let willRedirect = false;
     setSavingProfile(true);
     try {
       const response = await fetch('/api/users/me/profile', {
@@ -336,6 +433,8 @@ function ProfileEditor({
       await queryClient.invalidateQueries({ queryKey: ['auth', 'session'] });
 
       if (isGuided && nextPath && pendingFields.length === 0) {
+        willRedirect = true;
+        setRedirecting(true);
         router.push(nextPath);
         router.refresh();
         return;
@@ -347,21 +446,38 @@ function ProfileEditor({
     } catch {
       setProfileError('não foi possível conectar ao servidor. tente novamente.');
     } finally {
-      setSavingProfile(false);
+      if (!willRedirect) {
+        setSavingProfile(false);
+      }
     }
   }
 
   async function handleSavePassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPasswordAttemptedSubmit(true);
     setPasswordError(null);
     setPasswordSuccess(null);
 
-    if (newPassword.length < 8) {
-      setPasswordError('a nova senha deve ter pelo menos 8 caracteres.');
-      return;
+    const invalidPasswordIds: string[] = [];
+    if (hasPassword && !currentPassword.trim()) {
+      invalidPasswordIds.push('current-password');
     }
-    if (newPassword !== confirmPassword) {
-      setPasswordError('as senhas digitadas não coincidem.');
+    if (newPassword.length < 8) {
+      invalidPasswordIds.push('new-password');
+    }
+    if (confirmPassword.length === 0 || newPassword !== confirmPassword) {
+      invalidPasswordIds.push('confirm-new-password');
+    }
+
+    if (invalidPasswordIds.length > 0) {
+      if (invalidPasswordIds[0] === 'current-password') {
+        setPasswordError('informe sua senha atual para alterá-la.');
+      } else if (invalidPasswordIds[0] === 'new-password') {
+        setPasswordError('a nova senha deve ter pelo menos 8 caracteres.');
+      } else {
+        setPasswordError('as senhas digitadas não coincidem.');
+      }
+      focusFirstInvalidProfileField(invalidPasswordIds);
       return;
     }
 
@@ -371,9 +487,7 @@ function ProfileEditor({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          currentPassword: initialProfile.hasPassword
-            ? currentPassword
-            : undefined,
+          currentPassword: hasPassword ? currentPassword : undefined,
           newPassword,
         }),
       });
@@ -387,9 +501,12 @@ function ProfileEditor({
         return;
       }
 
+      setHasPassword(true);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setPasswordTouched({});
+      setPasswordAttemptedSubmit(false);
       await queryClient.invalidateQueries({ queryKey: ['users', 'me', 'profile'] });
       await queryClient.invalidateQueries({ queryKey: ['auth', 'session'] });
       setPasswordSuccess(
@@ -405,6 +522,7 @@ function ProfileEditor({
   return (
     <div className="space-y-8">
       <form
+        noValidate
         onSubmit={handleSaveProfile}
         className="space-y-6 rounded-card border border-border-subtle bg-surface-white p-6 sm:p-8"
       >
@@ -485,10 +603,24 @@ function ProfileEditor({
             </label>
             <Input
               id="profile-name"
+              autoComplete="name"
               required
+              aria-invalid={nameInvalid}
+              aria-describedby={nameError ? 'profile-name-error' : undefined}
+              className={cn(nameInvalid && 'border-brand-terracota')}
               value={name}
+              onBlur={() => markTouched('name')}
               onChange={(event) => setName(event.target.value)}
             />
+            {nameError && (
+              <p
+                id="profile-name-error"
+                role="alert"
+                className="text-xs text-brand-terracota"
+              >
+                {nameError}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -522,16 +654,25 @@ function ProfileEditor({
             <Input
               id="profile-phone"
               type="tel"
+              autoComplete="tel"
               required={isGuided}
+              aria-invalid={phoneInvalid}
+              aria-describedby={phoneError ? 'profile-phone-error' : undefined}
               placeholder="(31) 99999-9999"
-              className={cn(
-                isGuided &&
-                  phoneDigits.length < 10 &&
-                  'border-brand-terracota/70',
-              )}
+              className={cn(phoneInvalid && 'border-brand-terracota')}
               value={phone}
+              onBlur={() => markTouched('phone')}
               onChange={(event) => setPhone(formatPhoneMask(event.target.value))}
             />
+            {phoneError && (
+              <p
+                id="profile-phone-error"
+                role="alert"
+                className="text-xs text-brand-terracota"
+              >
+                {phoneError}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -550,26 +691,23 @@ function ProfileEditor({
             </label>
             <Input
               id="profile-cpf"
+              inputMode="numeric"
               placeholder="000.000.000-00"
               required={isGuided && preferredFulfillment === 'shipping'}
-              className={cn(
-                isGuided &&
-                  preferredFulfillment === 'shipping' &&
-                  !isValidCpfClient(cpfDigits) &&
-                  'border-brand-terracota/70',
-              )}
-              aria-invalid={cpfInvalidInline}
-              aria-describedby={cpfInvalidInline ? 'profile-cpf-error' : undefined}
+              className={cn(cpfRequiredInvalid && 'border-brand-terracota')}
+              aria-invalid={cpfRequiredInvalid}
+              aria-describedby={cpfError ? 'profile-cpf-error' : undefined}
               value={cpf}
+              onBlur={() => markTouched('cpf')}
               onChange={(event) => setCpf(formatCpfMask(event.target.value))}
             />
-            {cpfInvalidInline && (
+            {cpfError && (
               <p
                 id="profile-cpf-error"
                 role="alert"
                 className="text-xs text-brand-terracota"
               >
-                CPF inválido — confira os 11 dígitos digitados.
+                {cpfError}
               </p>
             )}
           </div>
@@ -586,9 +724,9 @@ function ProfileEditor({
                 <label
                   key={option.value}
                   className={cn(
-                    'flex min-h-11 cursor-pointer flex-col gap-1 rounded-media border p-3.5 transition-colors',
+                    'flex min-h-11 cursor-pointer flex-col gap-1 rounded-media border p-3.5 transition-colors active:bg-brand-areia/80 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background',
                     selected
-                      ? 'border-brand-terracota bg-surface-card'
+                      ? 'border-brand-terracota bg-brand-areia/60'
                       : 'border-border-subtle bg-surface-white hover:bg-surface-card',
                   )}
                 >
@@ -627,7 +765,7 @@ function ProfileEditor({
               type="button"
               aria-expanded={addressVisible}
               onClick={() => setShowAddressSection((current) => !current)}
-              className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-media px-2 text-left transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-media px-2 text-left transition-colors hover:bg-surface-card active:bg-brand-areia focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="font-display text-lg font-normal lowercase text-brand-cafe">
                 {addressVisible
@@ -655,10 +793,15 @@ function ProfileEditor({
                   <div className="flex gap-2">
                     <Input
                       id="profile-zip"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
                       required={requireAddress}
+                      aria-invalid={zipInvalid}
+                      aria-describedby={zipError ? 'profile-zip-error' : undefined}
                       placeholder="36400-000"
-                      className={cn(zipInvalid && 'border-brand-terracota/70')}
+                      className={cn(zipInvalid && 'border-brand-terracota')}
                       value={zipCode}
+                      onBlur={() => markTouched('zip')}
                       onChange={(event) => {
                         const formatted = formatZipMask(event.target.value);
                         const digits = formatted.replace(/\D/g, '');
@@ -683,6 +826,15 @@ function ProfileEditor({
                       )}
                     </Button>
                   </div>
+                  {zipError && (
+                    <p
+                      id="profile-zip-error"
+                      role="alert"
+                      className="text-xs text-brand-terracota"
+                    >
+                      {zipError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -694,11 +846,26 @@ function ProfileEditor({
                   </label>
                   <Input
                     id="profile-street"
+                    autoComplete="street-address"
                     required={requireAddress}
-                    className={cn(streetInvalid && 'border-brand-terracota/70')}
+                    aria-invalid={streetInvalid}
+                    aria-describedby={
+                      streetError ? 'profile-street-error' : undefined
+                    }
+                    className={cn(streetInvalid && 'border-brand-terracota')}
                     value={street}
+                    onBlur={() => markTouched('street')}
                     onChange={(event) => setStreet(event.target.value)}
                   />
+                  {streetError && (
+                    <p
+                      id="profile-street-error"
+                      role="alert"
+                      className="text-xs text-brand-terracota"
+                    >
+                      {streetError}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -719,10 +886,24 @@ function ProfileEditor({
                   <Input
                     id="profile-number"
                     required={requireAddress}
-                    className={cn(numberInvalid && 'border-brand-terracota/70')}
+                    aria-invalid={numberInvalid}
+                    aria-describedby={
+                      numberError ? 'profile-number-error' : undefined
+                    }
+                    className={cn(numberInvalid && 'border-brand-terracota')}
                     value={number}
+                    onBlur={() => markTouched('number')}
                     onChange={(event) => setNumber(event.target.value)}
                   />
+                  {numberError && (
+                    <p
+                      id="profile-number-error"
+                      role="alert"
+                      className="text-xs text-brand-terracota"
+                    >
+                      {numberError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-2">
@@ -752,12 +933,28 @@ function ProfileEditor({
                   <Input
                     id="profile-neighborhood"
                     required={requireAddress}
+                    aria-invalid={neighborhoodInvalid}
+                    aria-describedby={
+                      neighborhoodError
+                        ? 'profile-neighborhood-error'
+                        : undefined
+                    }
                     className={cn(
-                      neighborhoodInvalid && 'border-brand-terracota/70',
+                      neighborhoodInvalid && 'border-brand-terracota',
                     )}
                     value={neighborhood}
+                    onBlur={() => markTouched('neighborhood')}
                     onChange={(event) => setNeighborhood(event.target.value)}
                   />
+                  {neighborhoodError && (
+                    <p
+                      id="profile-neighborhood-error"
+                      role="alert"
+                      className="text-xs text-brand-terracota"
+                    >
+                      {neighborhoodError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -769,11 +966,26 @@ function ProfileEditor({
                   </label>
                   <Input
                     id="profile-city"
+                    autoComplete="address-level2"
                     required={requireAddress}
-                    className={cn(cityInvalid && 'border-brand-terracota/70')}
+                    aria-invalid={cityInvalid}
+                    aria-describedby={
+                      cityError ? 'profile-city-error' : undefined
+                    }
+                    className={cn(cityInvalid && 'border-brand-terracota')}
                     value={city}
+                    onBlur={() => markTouched('city')}
                     onChange={(event) => setCity(event.target.value)}
                   />
+                  {cityError && (
+                    <p
+                      id="profile-city-error"
+                      role="alert"
+                      className="text-xs text-brand-terracota"
+                    >
+                      {cityError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -785,15 +997,29 @@ function ProfileEditor({
                   </label>
                   <Input
                     id="profile-state"
+                    autoComplete="address-level1"
                     required={requireAddress}
-                    maxLength={2}
+                    aria-invalid={stateInvalid}
+                    aria-describedby={
+                      stateError ? 'profile-state-error' : undefined
+                    }
                     placeholder="MG"
-                    className={cn(stateInvalid && 'border-brand-terracota/70')}
+                    className={cn(stateInvalid && 'border-brand-terracota')}
                     value={stateCode}
+                    onBlur={() => markTouched('state')}
                     onChange={(event) =>
-                      setStateCode(event.target.value.toUpperCase())
+                      setStateCode(sanitizeStateCode(event.target.value))
                     }
                   />
+                  {stateError && (
+                    <p
+                      id="profile-state-error"
+                      role="alert"
+                      className="text-xs text-brand-terracota"
+                    >
+                      {stateError}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -807,21 +1033,23 @@ function ProfileEditor({
 
         <div className="flex flex-wrap items-center justify-end gap-3">
           {isGuided && (
-            <Button asChild type="button" variant="ghost">
+            <Button asChild variant="ghost">
               <Link href={skipHref}>deixar para depois</Link>
             </Button>
           )}
-          <Button type="submit" disabled={savingProfile}>
-            {savingProfile && (
+          <Button type="submit" disabled={savingProfile || redirecting}>
+            {(savingProfile || redirecting) && (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             )}
-            {savingProfile
-              ? 'salvando...'
-              : returnToBag
-                ? 'salvar e voltar para a sacola'
-                : onboarding
-                  ? 'concluir cadastro'
-                  : 'salvar dados cadastrais'}
+            {redirecting
+              ? 'redirecionando...'
+              : savingProfile
+                ? 'salvando...'
+                : returnToBag
+                  ? 'salvar e voltar para a sacola'
+                  : onboarding
+                    ? 'concluir cadastro'
+                    : 'salvar dados cadastrais'}
           </Button>
         </div>
       </form>
@@ -829,6 +1057,7 @@ function ProfileEditor({
       {!isGuided &&
         (initialProfile.role === 'CUSTOMER' ? (
           <form
+            noValidate
             onSubmit={handleSavePassword}
             className="space-y-5 rounded-card border border-border-subtle bg-surface-white p-6 sm:p-8"
           >
@@ -838,7 +1067,7 @@ function ProfileEditor({
             </span>
             <div className="space-y-1">
               <h2 className="font-display text-2xl font-light lowercase text-brand-cafe">
-                {initialProfile.hasPassword
+                {hasPassword
                   ? 'alterar senha de login por e-mail'
                   : 'definir senha para entrar com e-mail'}
               </h2>
@@ -870,7 +1099,7 @@ function ProfileEditor({
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            {initialProfile.hasPassword && (
+            {hasPassword && (
               <div className="space-y-1.5 sm:col-span-2">
                 <label
                   htmlFor="current-password"
@@ -883,9 +1112,31 @@ function ProfileEditor({
                   type="password"
                   autoComplete="current-password"
                   required
+                  aria-invalid={Boolean(currentPasswordError)}
+                  aria-describedby={
+                    currentPasswordError ? 'current-password-error' : undefined
+                  }
+                  className={cn(
+                    currentPasswordError && 'border-brand-terracota',
+                  )}
                   value={currentPassword}
+                  onBlur={() =>
+                    setPasswordTouched((current) => ({
+                      ...current,
+                      current: true,
+                    }))
+                  }
                   onChange={(event) => setCurrentPassword(event.target.value)}
                 />
+                {currentPasswordError && (
+                  <p
+                    id="current-password-error"
+                    role="alert"
+                    className="text-xs text-brand-terracota"
+                  >
+                    {currentPasswordError}
+                  </p>
+                )}
               </div>
             )}
 
@@ -902,10 +1153,27 @@ function ProfileEditor({
                 autoComplete="new-password"
                 required
                 minLength={8}
+                aria-invalid={Boolean(newPasswordError)}
+                aria-describedby={
+                  newPasswordError ? 'new-password-error' : undefined
+                }
+                className={cn(newPasswordError && 'border-brand-terracota')}
                 placeholder="mínimo de 8 caracteres"
                 value={newPassword}
+                onBlur={() =>
+                  setPasswordTouched((current) => ({ ...current, new: true }))
+                }
                 onChange={(event) => setNewPassword(event.target.value)}
               />
+              {newPasswordError && (
+                <p
+                  id="new-password-error"
+                  role="alert"
+                  className="text-xs text-brand-terracota"
+                >
+                  {newPasswordError}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -921,10 +1189,32 @@ function ProfileEditor({
                 autoComplete="new-password"
                 required
                 minLength={8}
+                aria-invalid={Boolean(confirmPasswordError)}
+                aria-describedby={
+                  confirmPasswordError
+                    ? 'confirm-new-password-error'
+                    : undefined
+                }
+                className={cn(confirmPasswordError && 'border-brand-terracota')}
                 placeholder="repita a nova senha"
                 value={confirmPassword}
+                onBlur={() =>
+                  setPasswordTouched((current) => ({
+                    ...current,
+                    confirm: true,
+                  }))
+                }
                 onChange={(event) => setConfirmPassword(event.target.value)}
               />
+              {confirmPasswordError && (
+                <p
+                  id="confirm-new-password-error"
+                  role="alert"
+                  className="text-xs text-brand-terracota"
+                >
+                  {confirmPasswordError}
+                </p>
+              )}
             </div>
           </div>
 
@@ -935,7 +1225,7 @@ function ProfileEditor({
               )}
               {savingPassword
                 ? 'salvando senha...'
-                : initialProfile.hasPassword
+                : hasPassword
                   ? 'atualizar senha'
                   : 'definir senha'}
             </Button>
@@ -1024,5 +1314,5 @@ export function ProfileForm(props: ProfileFormProps = {}) {
     );
   }
 
-  return <ProfileEditor key={data.updatedAt} initialProfile={data} {...props} />;
+  return <ProfileEditor key={data.id} initialProfile={data} {...props} />;
 }

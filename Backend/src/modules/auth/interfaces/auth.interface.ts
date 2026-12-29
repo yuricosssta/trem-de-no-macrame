@@ -222,8 +222,15 @@ export interface IGoogleTokenVerifier {
   verifyIdToken(idToken: string): Promise<IGoogleIdentity>;
 }
 
+export interface IFindUserOptions {
+  decryptSensitive?: boolean;
+}
+
 export interface IUsersRepository {
-  findRecordById(id: string): Promise<IUserRecord | null>;
+  findRecordById(
+    id: string,
+    options?: IFindUserOptions,
+  ): Promise<IUserRecord | null>;
   findByEmail(email: string): Promise<IUserRecord | null>;
   findByGoogleId(googleId: string): Promise<IUserRecord | null>;
   findByPasswordResetTokenHash(tokenHash: string): Promise<IUserRecord | null>;

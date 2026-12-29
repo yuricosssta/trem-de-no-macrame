@@ -133,8 +133,10 @@ export async function GET(request: NextRequest) {
         ? nextPath
         : defaultDestination;
 
+    const goingToReview = intendedDestination.startsWith('/revisao');
     const needsOnboarding =
       !userIsInternal &&
+      !goingToReview &&
       !authPayload.user.profileCompletion?.hasBasicInfo &&
       (Boolean(authPayload.isNewUser) ||
         intendedDestination.includes('sacola=1'));

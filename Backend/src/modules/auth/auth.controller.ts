@@ -70,8 +70,9 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  me(@CurrentUser() user: IAuthUser): { user: IAuthUser } {
-    return { user };
+  async me(@CurrentUser() user: IAuthUser): Promise<{ user: IAuthUser }> {
+    const currentUser = await this.authService.getCurrentUser(user.id);
+    return { user: currentUser };
   }
 
   @Post('forgot-password')

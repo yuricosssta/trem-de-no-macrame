@@ -10,6 +10,7 @@ import {
   hashOpaqueToken,
   hashPassword,
 } from 'src/common/utils/crypto.util';
+import { signJwt } from 'src/common/utils/jwt.util';
 import { IMailProvider } from 'src/infrastructure/mail/mail-provider.interface';
 import { AuthService } from 'src/modules/auth/auth.service';
 import {
@@ -343,6 +344,55 @@ describe('AuthService', () => {
 
     expect(profile.phone).toBe('31999998888');
     expect(profile.profileCompletion).toEqual({
+      hasBasicInfo: true,
+      hasShippingInfo: false,
+      missingForPickup: [],
+      missingForShipping: ['cpf', 'address'],
+    });
+  });
+
+  it('verifyAccessToken evita descriptografar dados sensíveis e omite profileCompletion', async () => {
+    const { service, usersRepo } = createTestHarness();
+    usersRepo.findRecordById.mockResolvedValue({
+      ...BASE_USER,
+      phone: null,
+      cpf: null,
+      address: null,
+    });
+
+    const token = signJwt(
+      {
+        sub: BASE_USER.id,
+        email: BASE_USER.email,
+        role: BASE_USER.role,
+        tokenVersion: BASE_USER.tokenVersion,
+        type: 'access',
+      },
+      'unit-test-jwt-secret-min-32-characters-long',
+      900,
+      { issuer: 'trem-de-no-api', audience: 'trem-de-no-app' },
+    );
+
+    const authUser = await service.verifyAccessToken(token);
+
+    expect(usersRepo.findRecordById).toHaveBeenCalledWith(BASE_USER.id, {
+      decryptSensitive: false,
+    });
+    expect(authUser.id).toBe(BASE_USER.id);
+    expect(authUser.profileCompletion).toBeUndefined();
+  });
+
+  it('getCurrentUser descriptografa o perfil e retorna profileCompletion preenchido', async () => {
+    const { service, usersRepo } = createTestHarness();
+    usersRepo.findRecordById.mockResolvedValue({
+      ...BASE_USER,
+      phone: '31999998888',
+    });
+
+    const authUser = await service.getCurrentUser(BASE_USER.id);
+
+    expect(usersRepo.findRecordById).toHaveBeenCalledWith(BASE_USER.id);
+    expect(authUser.profileCompletion).toEqual({
       hasBasicInfo: true,
       hasShippingInfo: false,
       missingForPickup: [],

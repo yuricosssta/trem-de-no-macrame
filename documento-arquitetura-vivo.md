@@ -1,7 +1,7 @@
 # Documento de Arquitetura Vivo — trem de nó
 
 > **Status:** Fundação + Autenticação/RBAC implementados  
-> **Última atualização:** 2026-12-22  
+> **Última atualização:** 2026-12-29  
 > **Marca:** `trem de nó` · `feito à mão`  
 > **Origem:** Conselheiro Lafaiete (MG) & Congonhas (MG) — referência estética em Morro de São Paulo (BA)
 
@@ -10,7 +10,7 @@
 ## 1. Visão Geral do Produto
 
 A plataforma atende simultaneamente:
-1. **Vitrine virtual pública (`(store)`)** — navegação por uso/ambiente (`decoração`, `mesa posta`, `bolsas`, `coleções`), página institucional (`/sobre`), seleção de variações (peça única, cor simples e matriz cor × tamanho de kit com preço escalonado), sacola persistida localmente e área de cliente (`/conta` — *meus pedidos*).
+1. **Vitrine virtual pública (`(store)`)** — navegação por uso/ambiente (`decoração`, `mesa posta`, `bolsas`, `coleções`), página institucional (`/sobre`), seleção de variações (peça única, cor simples e matriz cor × tamanho de kit com preço escalonado), sacola persistida localmente, revisão dedicada do pedido (`/revisao`) e área de cliente (`/conta` — *meus pedidos*).
 2. **Painel interno de gestão (`(admin)`)** — exposição de produtos por categorias e coleções, controle de estoque, registro de vendas manuais, confirmação de pagamentos Pix e gestão financeira (receitas, custos e margens).
 
 ---
@@ -113,6 +113,7 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 ### Criptografia de Dados Cadastrais em Repouso
 - `phone`, `cpf` e `address` (`zipCode`, `street`, `number`, `complement`, `neighborhood`, `city`, `state`) são criptografados com **AES-256-GCM** (`DATA_ENCRYPTION_KEY` de 32 bytes hex no `Backend/.env`, IV aleatório de 12 bytes + auth tag por registro) de forma transparente em `UsersMongoRepository`.
 - E-mail e nome permanecem indexados para login único e listagem administrativa.
+- **Otimização de descriptografia:** `JwtAuthGuard` / `verifyAccessToken()` consultam o usuário via `findRecordById(id, { decryptSensitive: false })` (com projeção Mongoose excluindo campos `*Encrypted`), evitando descriptografar `phone`, `cpf` e `address` em requisições que não consomem esses dados. A descriptografia ocorre apenas em `GET /api/v1/auth/me`, `GET/PATCH /api/v1/users/me/profile`, fluxos de login/refresh e `POST /api/v1/orders`.
 
 ### Rotas BFF de Autenticação, Perfil e Gestão
 - `GET /api/auth/google`, `GET /api/auth/google/callback`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/refresh`, `GET /api/auth/session`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`
@@ -125,8 +126,8 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 - **Frontend:** `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 
 ### Proteção de Rotas Frontend
-- `Frontend/src/proxy.ts` (Next.js 16) intercepta `/admin/:path*` e `/conta/:path*` e redireciona visitantes sem cookies para `/entrar?next=...`.
-- Validação real de sessão e papel é sempre executada no servidor (`getServerSession()` em Server Components/Layouts e guards `JwtAuthGuard`/`RolesGuard`/`PermissionsGuard` no Backend).
+- `Frontend/src/proxy.ts` (Next.js 16) intercepta `/admin/:path*`, `/conta/:path*` e `/revisao/:path*` e redireciona visitantes sem cookies para `/entrar?next=...`.
+- Validação real de sessão e papel é sempre executada no servidor (`getServerSession()` em Server Components/Layouts, `fetchMyProfileServer()` em `/revisao` e guards `JwtAuthGuard`/`RolesGuard`/`PermissionsGuard` no Backend).
 
 ---
 
@@ -140,7 +141,7 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
   - Inclui `images` (upload via Cloudflare R2 com fallback `NoopStorageProvider` e ilustração SVG na vitrine), `unitCost` privado por variante (exposto apenas em `/api/v1/admin/catalog/*`), ficha técnica (`dimensions`, `materials`, `composition`) e `artisanNotes` dinâmicas.
   - Inativação via soft delete (`isActive: false`), bloqueada com `409 ConflictException` enquanto `currentStock !== 0`.
 - **Users & RBAC (`IAuthUser`, `IUserRecord`):** papéis `ADMIN`, `CATALOG`, `SALES`, `FINANCE` e `CUSTOMER` (implementado em `src/modules/auth/`). Autenticação via Google OAuth (PKCE) e e-mail/senha apenas para clientes, com cookies `HttpOnly` gerenciados pelo BFF.
-- **Orders (`orders` — implementado em `src/modules/orders/`):** `status` (`awaiting_payment`, `paid`, `preparing`, `ready_for_pickup`, `shipped`, `delivered`, `cancelled`), `channel` (`storefront`, `manual_admin`), `fulfillmentMethod` (`pickup_lafaiete`, `pickup_congonhas`, `shipping`), `paymentMethod` (`pix_manual`, `future_gateway`), validade de reserva configurável (`ORDER_RESERVATION_HOURS=24`). Reservas da vitrine exigem cliente autenticado com cadastro completo condicional à entrega (`nome + WhatsApp` para retirada; `+ CPF válido + endereço completo` para `shipping`, retornando `422 INCOMPLETE_PROFILE` se incompleto). Novos clientes via Google OAuth são redirecionados para `/conta/dados?onboarding=1` no 1º login, e `BagDrawer` direciona para `/conta/dados?motivo=reserva&entrega=...&next=/?sacola=1`. Dados sensíveis copiados para o pedido (`customerPhoneEncrypted`, `customerCpfEncrypted`, `shippingAddressEncrypted`) são criptografados com **AES-256-GCM** (`DATA_ENCRYPTION_KEY`) e `customerCpf`/`unitCost` nunca são expostos na API do cliente.
+- **Orders (`orders` — implementado em `src/modules/orders/`):** `status` (`awaiting_payment`, `paid`, `preparing`, `ready_for_pickup`, `shipped`, `delivered`, `cancelled`), `channel` (`storefront`, `manual_admin`), `fulfillmentMethod` (`pickup_lafaiete`, `pickup_congonhas`, `shipping`), `paymentMethod` (`pix_manual`, `future_gateway`), validade de reserva configurável (`ORDER_RESERVATION_HOURS=24`). O `BagDrawer` cuida apenas da sacola e encaminha para a rota protegida **`/revisao`**, que carrega o perfil via SSR (`GET /api/v1/users/me/profile` — descriptografia única no carregamento), permite revisar itens, escolher entrega, editar/completar dados inline (`nome + WhatsApp` para retirada; `+ CPF válido + endereço completo` para `shipping`, salvando via `PATCH /api/users/me/profile` em 1 clique antes de `POST /api/orders`), selecionar pagamento (estrutura extensível iniciando com `pix_manual`) e adicionar observações (`notes`). No login Google com destino `/revisao`, o callback vai direto para `/revisao` sem desvio prévio para `/conta/dados?onboarding=1`. A API continua validando completude e retornando `422 INCOMPLETE_PROFILE` se incompleto. Dados sensíveis copiados para o pedido (`customerPhoneEncrypted`, `customerCpfEncrypted`, `shippingAddressEncrypted`) são criptografados com **AES-256-GCM** (`DATA_ENCRYPTION_KEY`) e `customerCpf`/`unitCost` nunca são expostos na API do cliente.
 - **StockMovements (`stock_movements` — implementado em `src/modules/inventory/`):** trilha imutável append-only de entradas (`inbound`), saídas manuais (`manual_out`), ajustes (`adjustment`), reservas (`reservation`), liberações (`release`) e baixas por venda (`sale_deduction`) usando `Precision`. Cada variante em `products` mantém `currentStock` e `reservedStock`. `InventoryEventsListener` reage a `order.paid` e `order.cancelled`.
 - **FinanceEntries (`finance_entries` — implementado em `src/modules/finance/`):** receitas automáticas idempotentes via `FinanceEventsListener` (`@OnEvent('order.paid')`), lançamentos manuais de despesas/receitas extras, estorno lógico (soft delete) para lançamentos manuais e DRE simplificada com `Precision` (receita bruta, custo estimado de peças, despesas operacionais, taxas, lucro líquido e margem %).
 
@@ -157,7 +158,7 @@ HTTP Request → ZodValidationPipe → Controller → Service → Repository (Ba
 - Alias `@/*` → `./src/*`
 
 ### Route Groups
-- `src/app/(store)/` — vitrine pública (`/`), detalhes de peça (`/produto/[slug]`), página institucional (`/sobre`), autenticação (`/entrar`, `/esqueci-senha`, `/redefinir-senha`) e área do cliente (`/conta`, `/conta/dados`).
+- `src/app/(store)/` — vitrine pública (`/`), detalhes de peça (`/produto/[slug]`), revisão/reserva de pedido (`/revisao`), página institucional (`/sobre`), autenticação (`/entrar`, `/esqueci-senha`, `/redefinir-senha`) e área do cliente (`/conta`, `/conta/dados`).
 - `src/app/(admin)/` — painel administrativo (`/admin`, `/admin/produtos`, `/admin/estoque`, `/admin/pedidos`, `/admin/financeiro`, `/admin/usuarios`) protegido por RBAC para gestão de catálogo, estoque, vendas manuais, financeiro e usuários internos.
 - `src/app/api/` — camada BFF (`health`, `catalog/featured`, `catalog/products/[slug]`, `orders/*`, `auth/*`, `users/me/*`, `admin/users/*`, `admin/catalog/*`, `admin/inventory/*`, `admin/orders/*`, `admin/finance/*`, `cep/[cep]`).
 
